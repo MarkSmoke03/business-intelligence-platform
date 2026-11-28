@@ -9,6 +9,7 @@ from sqlalchemy import insert, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.security import hash_password
 from app.db.base import Base
 from app.models import (
     Business,
@@ -26,6 +27,7 @@ from app.models import (
     Supplier,
     User,
 )
+from app.seed.reference_data import DEMO_PASSWORD
 from app.seed.simulation import SimulationResult
 
 logger = logging.getLogger(__name__)
@@ -54,7 +56,8 @@ def _bulk_insert(session: Session, model: type[Any], rows: Sequence[dict[str, An
 def load_simulation(session: Session, result: SimulationResult) -> None:
     """Insert in foreign-key dependency order."""
     _bulk_insert(session, Business, [result.business])
-    _bulk_insert(session, User, result.users)
+    password_hash = hash_password(DEMO_PASSWORD)
+    _bulk_insert(session, User, [{**u, "password_hash": password_hash} for u in result.users])
     _bulk_insert(session, Supplier, result.suppliers)
     _bulk_insert(session, Product, result.products)
     _bulk_insert(session, InventoryItem, result.inventory_items)

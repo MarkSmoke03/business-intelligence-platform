@@ -12,7 +12,7 @@ from collections.abc import Awaitable, Callable
 from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import businesses, dashboard, health, imports
+from app.api.v1 import auth, businesses, dashboard, health, imports
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
@@ -37,7 +37,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "DELETE"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["*"],
 )
 
@@ -67,6 +67,7 @@ register_exception_handlers(app)
 
 api_v1 = APIRouter(prefix="/api/v1")
 api_v1.include_router(health.router)
+api_v1.include_router(auth.router)
 api_v1.include_router(businesses.router)
 api_v1.include_router(dashboard.router)
 api_v1.include_router(imports.router)

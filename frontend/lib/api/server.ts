@@ -4,8 +4,9 @@ import { unstable_rethrow } from "next/navigation";
 import { cache } from "react";
 
 import { ApiError, toApiError } from "@/lib/api/errors";
+import { getSessionToken } from "@/lib/session";
 
-const API_URL = process.env.API_URL ?? "http://localhost:8000";
+export const API_URL = process.env.API_URL ?? "http://localhost:8000";
 
 type QueryValue = string | number | undefined | null;
 
@@ -18,10 +19,13 @@ function buildUrl(path: string, query?: Record<string, QueryValue>): string {
 }
 
 async function request<T>(url: string): Promise<T> {
+  const token = await getSessionToken();
+  const headers: Record<string, string> = { accept: "application/json" };
+  if (token) headers.authorization = `Bearer ${token}`;
   let response: Response;
   try {
     // Business data changes; never serve it from Next's data cache.
-    response = await fetch(url, { cache: "no-store", headers: { accept: "application/json" } });
+    response = await fetch(url, { cache: "no-store", headers });
   } catch (error) {
     // Let Next.js's own control-flow errors (dynamic rendering, redirects) pass through.
     unstable_rethrow(error);

@@ -36,6 +36,11 @@ class Settings(BaseSettings):
     import_preview_rows: int = 20
     import_max_stored_errors: int = 1_000
 
+    # Authentication
+    session_ttl_hours: int = 24 * 7
+    login_max_failures: int = 5  # per email address ...
+    login_lockout_minutes: int = 15  # ... within this window
+
     @field_validator("import_storage_dir")
     @classmethod
     def _resolve_storage_dir(cls, value: Path) -> Path:

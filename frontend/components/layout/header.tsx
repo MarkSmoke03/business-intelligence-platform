@@ -6,16 +6,16 @@ import { MobileNav } from "@/components/layout/mobile-nav";
 import { Notifications } from "@/components/layout/notifications";
 import { PageTitle } from "@/components/layout/page-title";
 import { UserMenu } from "@/components/layout/user-menu";
-import type { AlertsResponse, Business, SessionInfo } from "@/types/api";
+import type { AlertsResponse, Business, CurrentUser } from "@/types/api";
 
 type HeaderProps = {
   businesses: Business[];
   business: Business;
-  session: SessionInfo | null;
+  user: CurrentUser;
   alerts: AlertsResponse | null;
 };
 
-export function Header({ businesses, business, session, alerts }: HeaderProps) {
+export function Header({ businesses, business, user, alerts }: HeaderProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur supports-[backdrop-filter]:bg-surface/80">
       <div className="flex h-14 items-center gap-3 px-4 sm:px-6">
@@ -32,7 +32,7 @@ export function Header({ businesses, business, session, alerts }: HeaderProps) {
             <DateRangeSelect />
           </Suspense>
           <Notifications alerts={alerts} />
-          <UserMenu session={session} />
+          <UserMenu user={user} />
         </div>
       </div>
     </header>

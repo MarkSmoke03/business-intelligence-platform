@@ -1,6 +1,7 @@
-import { LogOut, Settings } from "lucide-react";
+import { Settings } from "lucide-react";
 import Link from "next/link";
 
+import { SignOutItem } from "@/components/layout/sign-out-item";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { titleCase } from "@/lib/format";
-import type { SessionInfo } from "@/types/api";
+import type { CurrentUser } from "@/types/api";
 
 function initials(name: string): string {
   return name
@@ -19,30 +20,23 @@ function initials(name: string): string {
     .join("");
 }
 
-export function UserMenu({ session }: { session: SessionInfo | null }) {
-  const user = session?.user;
+export function UserMenu({ user }: { user: CurrentUser }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        className="flex size-9 items-center justify-center rounded-full outline-offset-2"
-        aria-label="Account menu"
-      >
+      <DropdownMenuTrigger className="flex size-9 items-center justify-center rounded-full outline-offset-2" aria-label="Account menu">
         <span className="flex size-8 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
-          {user ? initials(user.full_name) : "?"}
+          {initials(user.full_name)}
         </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
-        {user ? (
-          <div className="px-2 py-2">
-            <p className="text-sm font-medium">{user.full_name}</p>
-            <p className="text-xs text-muted-foreground">
-              {user.job_title ?? titleCase(user.role)} · {titleCase(user.role)}
-            </p>
-            <p className="mt-0.5 truncate text-xs text-muted-foreground">{user.email}</p>
-          </div>
-        ) : (
-          <p className="px-2 py-2 text-sm text-muted-foreground">User unavailable</p>
-        )}
+        <div className="px-2 py-2">
+          <p className="text-sm font-medium">{user.full_name}</p>
+          <p className="text-xs text-muted-foreground">
+            {user.job_title ? `${user.job_title} · ` : ""}
+            {titleCase(user.role)}
+          </p>
+          <p className="mt-0.5 truncate text-xs text-muted-foreground">{user.email}</p>
+        </div>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           <Link href="/settings">
@@ -50,13 +44,7 @@ export function UserMenu({ session }: { session: SessionInfo | null }) {
             Settings
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem disabled>
-          <LogOut />
-          Sign out
-        </DropdownMenuItem>
-        <p className="px-2 pt-1 pb-1.5 text-[11px] leading-snug text-subtle-foreground">
-          Demo mode — authentication is not implemented yet.
-        </p>
+        <SignOutItem />
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -27,6 +27,12 @@ export const apiClient = {
       headers: { "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify(body),
     }),
+  patchJson: <T>(path: string, body: unknown) =>
+    send<T>(path, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(body),
+    }),
   upload: <T>(path: string, file: File) => {
     const form = new FormData();
     form.append("file", file);

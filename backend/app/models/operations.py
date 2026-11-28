@@ -31,6 +31,9 @@ class PurchaseOrder(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     order_date: Mapped[date] = mapped_column(Date)
     expected_date: Mapped[date] = mapped_column(Date)
     received_date: Mapped[date | None] = mapped_column(Date)
+    # Date the supplier was paid in full (None = not yet paid). Unpaid received orders are
+    # accounts payable; payments are cash out.
+    paid_date: Mapped[date | None] = mapped_column(Date)
     status: Mapped[PurchaseOrderStatus] = mapped_column(
         str_enum(PurchaseOrderStatus, "purchase_order_status")
     )

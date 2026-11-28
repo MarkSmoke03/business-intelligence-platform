@@ -142,6 +142,8 @@ class DemoSimulation:
         self.anchor = anchor
         self.start = anchor - timedelta(days=history_days - 1)
         self.rng = random.Random(seed)
+        # Separate stream for supplier payments, so adding them did not change any other data.
+        self.payment_rng = random.Random(seed + 1)
         self._counters: dict[str, int] = defaultdict(int)
 
         self.business_id = self._uuid()
@@ -204,6 +206,7 @@ class DemoSimulation:
                     "job_title": title,
                     "role": role,
                     "is_active": True,
+                    "password_hash": None,  # set by the loader (hashing is not simulation)
                 }
             )
         for s in ref.SUPPLIERS:
@@ -338,6 +341,10 @@ class DemoSimulation:
                 continue
             po.row["status"] = PurchaseOrderStatus.RECEIVED
             po.row["received_date"] = day
+            # Suppliers are paid on their terms, give or take; later than the anchor = unpaid.
+            delay = self.payment_rng.choices([-3, 0, 4, 12], weights=[20, 55, 17, 8])[0]
+            pay_day = day + timedelta(days=po.supplier.payment_terms_days + delay)
+            po.row["paid_date"] = pay_day if pay_day <= self.anchor else None
             for product, qty in po.lines:
                 self.on_hand[product.sku] += qty
                 self.on_order[product.sku] -= qty
@@ -392,6 +399,7 @@ class DemoSimulation:
                 "order_date": day,
                 "expected_date": expected,
                 "received_date": None,
+                "paid_date": None,
                 "status": PurchaseOrderStatus.ORDERED,
                 "total_amount": money(total),
             }

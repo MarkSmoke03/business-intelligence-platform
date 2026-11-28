@@ -28,7 +28,11 @@ USERS = [
     ("joseph.mwale@kafuevalley.example", "Joseph Mwale", "Finance Manager", UserRole.MANAGER),
     ("chipo.phiri@kafuevalley.example", "Chipo Phiri", "Operations Manager", UserRole.MANAGER),
     ("daniel.zulu@kafuevalley.example", "Daniel Zulu", "Business Analyst", UserRole.ANALYST),
+    ("mwila.tembo@kafuevalley.example", "Mwila Tembo", "Board Member", UserRole.VIEWER),
 ]
+
+# Every demo user signs in with this password (documented in START_HERE.txt). Demo only.
+DEMO_PASSWORD = "ledgerlens-demo"
 
 
 @dataclass(frozen=True)

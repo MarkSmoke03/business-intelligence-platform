@@ -43,16 +43,13 @@ def test_health_reports_database_and_migration(setup: tuple[TestClient, str, Pat
     body = response.json()
     assert body["status"] == "ok"
     assert body["database"]["status"] == "ok"
-    assert body["database"]["migration_revision"] == "0002"
+    assert body["database"]["migration_revision"] == "0004"
     assert response.headers["x-request-id"]
 
 
-def test_business_and_demo_session(setup: tuple[TestClient, str, Path]) -> None:
-    http, base, _ = setup
+def test_business_list_is_scoped_to_user(setup: tuple[TestClient, str, Path]) -> None:
+    http, _, _ = setup
     assert [b["name"] for b in http.get("/api/v1/businesses").json()] == ["Import Co"]
-    me = http.get(f"{base}/session").json()
-    assert me["auth_mode"] == "demo"
-    assert me["user"]["role"] == "owner"
 
 
 def upload(http: TestClient, base: str, name: str, content: bytes | None = None) -> Any:

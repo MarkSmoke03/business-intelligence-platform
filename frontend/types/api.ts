@@ -34,16 +34,13 @@ export type Business = {
 
 export type UserRole = "owner" | "manager" | "analyst" | "viewer";
 
-export type SessionInfo = {
-  auth_mode: "demo";
-  user: {
-    id: string;
-    business_id: string;
-    email: string;
-    full_name: string;
-    job_title: string | null;
-    role: UserRole;
-  };
+export type CurrentUser = {
+  id: string;
+  business_id: string;
+  email: string;
+  full_name: string;
+  job_title: string | null;
+  role: UserRole;
 };
 
 export type Health = {

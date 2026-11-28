@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, RotateCcw } from "lucide-react";
+import { Copy, Lock, RotateCcw } from "lucide-react";
 import { useState } from "react";
 
 import { ErrorState } from "@/components/feedback";
@@ -27,7 +27,13 @@ import type {
   ImportTargetSpec,
 } from "@/types/api";
 
-type Props = { businessId: string; targets: ImportTargetSpec[]; initialHistory: DataImportSummary[] };
+type Props = {
+  businessId: string;
+  targets: ImportTargetSpec[];
+  initialHistory: DataImportSummary[];
+  /** Viewers can look at imports but not upload, validate, process or delete. */
+  readOnly?: boolean;
+};
 
 const DELIMITER_LABEL: Record<string, string> = { ",": "Comma", ";": "Semicolon", "\t": "Tab", "|": "Pipe" };
 
@@ -62,7 +68,7 @@ function fileDescription(detail: DataImportDetail, columnCount: number): string 
   return parts.join(" · ");
 }
 
-export function ImportWorkspace({ businessId, targets, initialHistory }: Props) {
+export function ImportWorkspace({ businessId, targets, initialHistory, readOnly = false }: Props) {
   const [history, setHistory] = useState(initialHistory);
   const [file, setFile] = useState<File | null>(null);
   const [fileProblem, setFileProblem] = useState<string | null>(null);
@@ -219,7 +225,13 @@ export function ImportWorkspace({ businessId, targets, initialHistory }: Props) 
             </div>
           ) : null}
 
-          {!detail ? (
+          {readOnly && !detail ? (
+            <p className="flex items-start gap-2 rounded-md border border-border bg-surface-muted px-4 py-3 text-sm text-muted-foreground">
+              <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              Your role (viewer) is read-only. You can open past imports below to see their results; ask an owner,
+              manager or analyst to import data.
+            </p>
+          ) : !detail ? (
             <Dropzone
               file={file}
               onSelect={(selected) => {
@@ -275,7 +287,7 @@ export function ImportWorkspace({ businessId, targets, initialHistory }: Props) 
             </CardBody>
           </Card>
 
-          {!completed ? (
+          {!completed && !readOnly ? (
             <Card>
               <CardHeader title="Map columns" description="Suggestions are based on your column names — check them before validating" />
               <CardBody className="flex flex-col gap-4">
@@ -329,7 +341,7 @@ export function ImportWorkspace({ businessId, targets, initialHistory }: Props) 
             </Card>
           ) : null}
 
-          {confirmable && spec ? (
+          {confirmable && spec && !readOnly ? (
             <ConfirmPanel
               spec={spec}
               policy={policy}
@@ -353,7 +365,14 @@ export function ImportWorkspace({ businessId, targets, initialHistory }: Props) 
         </>
       ) : null}
 
-      <ImportHistory imports={history} activeId={detail?.id} onOpen={open} onDelete={remove} busyId={busyId} />
+      <ImportHistory
+        imports={history}
+        activeId={detail?.id}
+        onOpen={open}
+        onDelete={remove}
+        busyId={busyId}
+        readOnly={readOnly}
+      />
     </div>
   );
 }

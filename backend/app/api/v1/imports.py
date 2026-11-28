@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, File, Response, UploadFile, status
 
-from app.api.deps import CurrentBusiness, DbSession, Today, get_demo_user
+from app.api.deps import CurrentBusiness, CurrentUser, DbSession, Today, Writer
 from app.schemas.imports import (
     DataImportDetail,
     DataImportSummary,
@@ -20,7 +20,7 @@ PREFIX = "/businesses/{business_id}/imports"
 
 
 @router.get("/import-targets", response_model=list[ImportTargetOut], summary="Import schemas")
-def import_targets() -> list[ImportTargetOut]:
+def import_targets(_: CurrentUser) -> list[ImportTargetOut]:
     """The record types that can be imported and the fields each one expects."""
     return svc.list_targets()
 
@@ -38,9 +38,9 @@ async def upload(
     session: DbSession,
     business: CurrentBusiness,
     file: Annotated[UploadFile, File(description="CSV or .xlsx file")],
+    user: Writer,
 ) -> DataImportDetail:
     content = await file.read()
-    user = get_demo_user(session, business)
     record = svc.create_import(session, business, user, file.filename or "upload.csv", content)
     return svc.to_detail(session, record)
 
@@ -70,6 +70,7 @@ def validate(
     import_id: uuid.UUID,
     body: ValidateImportIn,
     today: Today,
+    _: Writer,
 ) -> DataImportDetail:
     record = svc.get_import(session, business.id, import_id)
     record = svc.validate_import(
@@ -110,6 +111,7 @@ def process(
     import_id: uuid.UUID,
     body: ProcessImportIn,
     today: Today,
+    _: Writer,
 ) -> DataImportDetail:
     record = svc.process_import(
         session, business, import_id, body.duplicate_policy, body.skip_invalid_rows, today
@@ -120,6 +122,8 @@ def process(
 @router.delete(
     f"{PREFIX}/{{import_id}}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete an import"
 )
-def delete_import(session: DbSession, business: CurrentBusiness, import_id: uuid.UUID) -> Response:
+def delete_import(
+    session: DbSession, business: CurrentBusiness, import_id: uuid.UUID, _: Writer
+) -> Response:
     svc.delete_import(session, svc.get_import(session, business.id, import_id))
     return Response(status_code=status.HTTP_204_NO_CONTENT)

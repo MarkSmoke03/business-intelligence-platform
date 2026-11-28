@@ -1,16 +1,17 @@
 """Shared FastAPI dependencies."""
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
-from fastapi import Depends, Path, Query
-from sqlalchemy import select
+from fastapi import Depends, Path, Query, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from app.core.errors import NotFoundError, UnprocessableError
+from app.core.errors import AppError, NotFoundError, UnprocessableError
 from app.db.session import get_db
 from app.domain.periods import (
     DateRange,
@@ -19,16 +20,63 @@ from app.domain.periods import (
     build_reporting_period,
     resolve_preset,
 )
-from app.models import Business, User
+from app.models import Business, User, UserSession
 from app.models.enums import UserRole
+from app.services import auth as auth_service
 
 DbSession = Annotated[Session, Depends(get_db)]
 MAX_RANGE_DAYS = 3 * 366
+SESSION_COOKIE = "ll_session"
+
+# auto_error=False: we raise our own 401 with the standard error envelope.
+_bearer = HTTPBearer(auto_error=False, description="Session token from POST /auth/login")
+
+
+class ForbiddenError(AppError):
+    status_code = 403
+    code = "forbidden"
+
+
+@dataclass(frozen=True)
+class AuthContext:
+    user: User
+    session: UserSession
+
+
+def get_auth(
+    request: Request,
+    session: DbSession,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> AuthContext:
+    """The signed-in user. The token comes from `Authorization: Bearer …` (server-to-server
+    calls from the Next.js server) or the `ll_session` cookie (browser calls that pass through
+    the Next.js /api/backend rewrite)."""
+    token = credentials.credentials if credentials else request.cookies.get(SESSION_COOKIE)
+    if not token:
+        raise auth_service.AuthenticationError("Sign in to continue.")
+    user, user_session = auth_service.resolve(session, token)
+    return AuthContext(user=user, session=user_session)
+
+
+Auth = Annotated[AuthContext, Depends(get_auth)]
+
+
+def get_current_user(auth: Auth) -> User:
+    return auth.user
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
 def get_business(
-    session: DbSession, business_id: Annotated[uuid.UUID, Path(description="Business ID")]
+    session: DbSession,
+    user: CurrentUser,
+    business_id: Annotated[uuid.UUID, Path(description="Business ID")],
 ) -> Business:
+    # A user only ever sees their own business. Another business's ID gets the same 404 as a
+    # non-existent one, so IDs of other tenants can't be probed.
+    if business_id != user.business_id:
+        raise NotFoundError("Business not found.")
     business = session.get(Business, business_id)
     if business is None:
         raise NotFoundError("Business not found.")
@@ -74,11 +122,19 @@ def get_period(
 Period = Annotated[PeriodSelection, Depends(get_period)]
 
 
-def get_demo_user(session: DbSession, business: CurrentBusiness) -> User | None:
-    """Stand-in for the authenticated user until authentication is implemented."""
-    return session.scalars(
-        select(User)
-        .where(User.business_id == business.id, User.role == UserRole.OWNER)
-        .order_by(User.created_at)
-        .limit(1)
-    ).first()
+# Who may change data. Viewers are read-only; only owners manage business settings.
+WRITE_ROLES = frozenset({UserRole.OWNER, UserRole.MANAGER, UserRole.ANALYST})
+ADMIN_ROLES = frozenset({UserRole.OWNER})
+
+
+def require_roles(allowed: frozenset[UserRole]) -> Callable[[User], User]:
+    def check(user: CurrentUser) -> User:
+        if user.role not in allowed:
+            raise ForbiddenError("Your role does not allow this action.")
+        return user
+
+    return check
+
+
+Writer = Annotated[User, Depends(require_roles(WRITE_ROLES))]
+Admin = Annotated[User, Depends(require_roles(ADMIN_ROLES))]

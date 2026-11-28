@@ -1,6 +1,8 @@
 import uuid
 from typing import Literal
 
+from pydantic import Field
+
 from app.models.enums import UserRole
 from app.schemas.common import ApiModel
 
@@ -27,8 +29,12 @@ class UserOut(ApiModel):
     role: UserRole
 
 
-class SessionOut(ApiModel):
-    """Who is using the app. Until authentication exists this is a fixed demo user."""
+class BusinessUpdateIn(ApiModel):
+    """Editable business settings (owner only). Currency and time zone are fixed for now:
+    changing them would require converting existing amounts and dates."""
 
-    auth_mode: Literal["demo"]
-    user: UserOut
+    name: str | None = Field(default=None, min_length=2, max_length=200)
+    industry: str | None = Field(default=None, min_length=2, max_length=100)
+    city: str | None = Field(default=None, min_length=2, max_length=100)
+    date_format: Literal["DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"] | None = None
+    fiscal_year_start_month: int | None = Field(default=None, ge=1, le=12)

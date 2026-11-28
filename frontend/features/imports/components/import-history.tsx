@@ -28,9 +28,10 @@ type Props = {
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
   busyId: string | null;
+  readOnly?: boolean;
 };
 
-export function ImportHistory({ imports, activeId, onOpen, onDelete, busyId }: Props) {
+export function ImportHistory({ imports, activeId, onOpen, onDelete, busyId, readOnly = false }: Props) {
   return (
     <Card>
       <CardHeader title="Import history" description="Every uploaded file, including ones that could not be read" />
@@ -78,7 +79,7 @@ export function ImportHistory({ imports, activeId, onOpen, onDelete, busyId }: P
                       variant="ghost"
                       size="icon-sm"
                       aria-label={`Delete ${item.original_filename}`}
-                      disabled={busyId === item.id || item.status === "completed"}
+                      disabled={readOnly || busyId === item.id || item.status === "completed"}
                       onClick={(e) => {
                         e.stopPropagation();
                         onDelete(item.id);

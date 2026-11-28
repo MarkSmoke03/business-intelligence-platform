@@ -15,7 +15,7 @@ from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.db.session import SessionLocal
 from app.seed.loader import load_simulation, reset_database
-from app.seed.reference_data import BUSINESS
+from app.seed.reference_data import BUSINESS, DEMO_PASSWORD, USERS
 from app.seed.simulation import DemoSimulation
 
 logger = logging.getLogger("app.seed")
@@ -51,6 +51,9 @@ def main() -> None:
 
     logger.info(
         "Seed complete in %.1fs — business: %s", time.perf_counter() - started, BUSINESS["name"]
+    )
+    logger.info(
+        "Demo sign-in: %s / %s (all demo users share this password)", USERS[0][0], DEMO_PASSWORD
     )
 
 
