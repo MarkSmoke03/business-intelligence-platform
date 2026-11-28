@@ -8,7 +8,7 @@ const STATUS = {
   validated: { tone: "good", icon: CircleCheck, label: "Validated" },
   validation_failed: { tone: "warning", icon: CircleAlert, label: "Has errors" },
   processing: { tone: "info", icon: Loader, label: "Processing" },
-  completed: { tone: "good", icon: FileCheck2, label: "Completed" },
+  completed: { tone: "good", icon: FileCheck2, label: "Imported" },
   failed: { tone: "critical", icon: CircleX, label: "Unreadable" },
 } as const;
 

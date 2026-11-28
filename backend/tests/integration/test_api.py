@@ -43,7 +43,7 @@ def test_health_reports_database_and_migration(setup: tuple[TestClient, str, Pat
     body = response.json()
     assert body["status"] == "ok"
     assert body["database"]["status"] == "ok"
-    assert body["database"]["migration_revision"] == "0001"
+    assert body["database"]["migration_revision"] == "0002"
     assert response.headers["x-request-id"]
 
 
@@ -130,10 +130,11 @@ def test_unparseable_file_is_recorded_as_failed(setup: tuple[TestClient, str, Pa
 
 def test_rejects_unsupported_and_oversized_files(setup: tuple[TestClient, str, Path]) -> None:
     http, base, _ = setup
-    xlsx = http.post(
-        f"{base}/imports", files={"file": ("book.xlsx", b"PK..", "application/octet-stream")}
-    )
-    assert xlsx.status_code == 415
+    for name in ("book.xls", "report.pdf"):
+        response = http.post(
+            f"{base}/imports", files={"file": (name, b"data", "application/octet-stream")}
+        )
+        assert response.status_code == 415, name
     limit = get_settings().import_max_file_size_bytes
     big = upload(http, base, "big.csv", b"a\n" + b"1\n" * (limit // 2 + 1))
     assert big.status_code == 413

@@ -7,7 +7,10 @@ from app.api.deps import CurrentBusiness, DbSession, Today, get_demo_user
 from app.schemas.imports import (
     DataImportDetail,
     DataImportSummary,
+    ImportPlanOut,
     ImportTargetOut,
+    PlanImportIn,
+    ProcessImportIn,
     ValidateImportIn,
 )
 from app.services import imports as svc
@@ -27,13 +30,14 @@ def import_targets() -> list[ImportTargetOut]:
     response_model=DataImportDetail,
     status_code=status.HTTP_201_CREATED,
     summary="Upload a file",
-    description="Stores the file, parses it and profiles its columns. A file that cannot be "
+    description="Accepts CSV or Excel (.xlsx, first sheet). Stores the file, parses it and "
+    "profiles its columns. A file that cannot be "
     "parsed is still recorded (status `failed`) so the problem is visible in import history.",
 )
 async def upload(
     session: DbSession,
     business: CurrentBusiness,
-    file: Annotated[UploadFile, File(description="CSV file")],
+    file: Annotated[UploadFile, File(description="CSV or .xlsx file")],
 ) -> DataImportDetail:
     content = await file.read()
     user = get_demo_user(session, business)
@@ -43,7 +47,7 @@ async def upload(
 
 @router.get(PREFIX, response_model=list[DataImportSummary], summary="Import history")
 def list_imports(session: DbSession, business: CurrentBusiness) -> list[DataImportSummary]:
-    return [DataImportSummary.model_validate(r) for r in svc.list_imports(session, business.id)]
+    return [svc.to_summary(r) for r in svc.list_imports(session, business.id)]
 
 
 @router.get(f"{PREFIX}/{{import_id}}", response_model=DataImportDetail, summary="Import detail")
@@ -70,6 +74,45 @@ def validate(
     record = svc.get_import(session, business.id, import_id)
     record = svc.validate_import(
         session, business, record, body.target_entity, body.column_mapping, today
+    )
+    return svc.to_detail(session, record)
+
+
+@router.post(
+    f"{PREFIX}/{{import_id}}/plan",
+    response_model=ImportPlanOut,
+    summary="Preview the outcome (dry run)",
+    description="Re-validates the file and reports, row by row, what processing would do "
+    "right now: create, update, leave unchanged, or skip as a duplicate. Writes nothing.",
+)
+def plan(
+    session: DbSession,
+    business: CurrentBusiness,
+    import_id: uuid.UUID,
+    body: PlanImportIn,
+    today: Today,
+) -> ImportPlanOut:
+    record = svc.get_import(session, business.id, import_id)
+    return svc.plan_import(session, business, record, body.duplicate_policy, today)
+
+
+@router.post(
+    f"{PREFIX}/{{import_id}}/process",
+    response_model=DataImportDetail,
+    summary="Process the import",
+    description="Writes the valid rows into business records in a single transaction (all or "
+    "nothing). If any rows failed validation, `skip_invalid_rows` must be true. An import can "
+    "be processed only once.",
+)
+def process(
+    session: DbSession,
+    business: CurrentBusiness,
+    import_id: uuid.UUID,
+    body: ProcessImportIn,
+    today: Today,
+) -> DataImportDetail:
+    record = svc.process_import(
+        session, business, import_id, body.duplicate_policy, body.skip_invalid_rows, today
     )
     return svc.to_detail(session, record)
 

@@ -33,6 +33,10 @@ class Customer(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     payment_terms_days: Mapped[int] = mapped_column(Integer, default=0)
     customer_since: Mapped[date | None] = mapped_column(Date)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # The import that created this record, if any (lineage for imported data).
+    data_import_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("data_imports.id", ondelete="SET NULL"), index=True
+    )
 
 
 class Supplier(UUIDPrimaryKeyMixin, TimestampMixin, Base):

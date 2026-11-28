@@ -95,9 +95,25 @@ class TestReader:
         assert table.encoding == "cp1252"
         assert table.frame.iloc[0, 0] == "Café Lusaka"
 
-    def test_excel_is_reported_as_not_yet_supported(self) -> None:
-        with pytest.raises(FileParseError, match="Excel files are not supported yet"):
-            detect_format("ledger.xlsx")
+    def test_formats(self) -> None:
+        assert detect_format("ledger.CSV") == "csv"
+        assert detect_format("ledger.xlsx") == "xlsx"
+        with pytest.raises(FileParseError, match=r"\(.xls\) format is not supported"):
+            detect_format("ledger.xls")
+        with pytest.raises(FileParseError):
+            detect_format("ledger.pdf")
+
+    def test_trailing_empty_fields_allowed_but_extra_values_rejected(self) -> None:
+        table = read_csv(b"a,b\n1,2,\n3,4,,\n", max_rows=10)
+        assert table.frame.values.tolist() == [["1", "2"], ["3", "4"]]
+        with pytest.raises(FileParseError) as exc:
+            read_csv(b"a,b\n1,2,oops\n", max_rows=10)
+        assert exc.value.code == "too_many_fields"
+
+    def test_leading_blank_lines_before_header(self) -> None:
+        table = read_csv(b"\n\na,b\n1,2\n", max_rows=10)
+        assert table.columns == ["a", "b"]
+        assert list(table.frame.index) == [4]
 
 
 class TestInference:

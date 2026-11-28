@@ -242,6 +242,38 @@ export type ImportRowError = {
   raw_value: string | null;
 };
 
+export type DuplicatePolicy = "skip" | "update" | "import_anyway";
+export type PlanAction = "create" | "update" | "unchanged" | "skip_duplicate";
+export type ActionCounts = Record<PlanAction, number>;
+
+export type RowOutcome = {
+  row_number: number;
+  action: PlanAction;
+  label: string;
+  matches_existing: boolean;
+  changes: string[];
+  record_id: string | null;
+};
+
+/** Dry run: what processing would do right now. */
+export type ImportPlan = {
+  target: ImportTarget;
+  duplicate_policy: DuplicatePolicy;
+  counts: ActionCounts;
+  skipped_invalid_rows: number;
+  rows: RowOutcome[];
+  rows_truncated: boolean;
+};
+
+export type ProcessingSummary = {
+  target: ImportTarget;
+  duplicate_policy: DuplicatePolicy;
+  counts: ActionCounts;
+  skipped_invalid_rows: number;
+  outcomes: RowOutcome[];
+  outcomes_truncated: boolean;
+};
+
 export type DataImportSummary = {
   id: string;
   original_filename: string;
@@ -257,17 +289,28 @@ export type DataImportSummary = {
   created_at: string;
   validated_at: string | null;
   processed_at: string | null;
+  result_counts: ActionCounts | null;
 };
 
 export type DataImportDetail = DataImportSummary & {
   encoding: string | null;
   delimiter: string | null;
+  sheet_name: string | null;
   detected_columns: ColumnProfile[];
   preview_rows: Record<string, string>[];
   column_mapping: Record<string, string> | null;
   suggested_mappings: Partial<Record<ImportTarget, Record<string, string>>>;
   errors: ImportRowError[];
   errors_truncated: boolean;
+  /** Another import of byte-for-byte the same file. */
+  duplicate_of: {
+    id: string;
+    original_filename: string;
+    status: ImportStatus;
+    created_at: string;
+    processed_at: string | null;
+  } | null;
+  processing_summary: ProcessingSummary | null;
 };
 
 export type ImportTargetField = {
@@ -284,5 +327,7 @@ export type ImportTargetSpec = {
   target: ImportTarget;
   label: string;
   description: string;
+  duplicate_rule: string;
+  duplicate_policies: DuplicatePolicy[];
   fields: ImportTargetField[];
 };

@@ -82,5 +82,8 @@ class Expense(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     description: Mapped[str] = mapped_column(String(300))
     amount: Mapped[Money]
     expense_date: Mapped[date] = mapped_column(Date)
-    payment_method: Mapped[PaymentMethod] = mapped_column(str_enum(PaymentMethod, "payment_method"))
+    # Nullable: imported expenses may not record how they were paid.
+    payment_method: Mapped[PaymentMethod | None] = mapped_column(
+        str_enum(PaymentMethod, "payment_method")
+    )
     reference: Mapped[str | None] = mapped_column(String(64))

@@ -11,6 +11,17 @@ import { formatDateTime, formatFileSize, formatInteger, titleCase } from "@/lib/
 import { cn } from "@/lib/utils";
 import type { DataImportSummary } from "@/types/api";
 
+function resultText(item: DataImportSummary): string {
+  const c = item.result_counts;
+  if (!c) return "—";
+  const parts = [
+    c.create ? `${formatInteger(c.create)} created` : null,
+    c.update ? `${formatInteger(c.update)} updated` : null,
+    c.skip_duplicate + c.unchanged ? `${formatInteger(c.skip_duplicate + c.unchanged)} skipped` : null,
+  ].filter(Boolean);
+  return parts.join(" · ") || "No changes";
+}
+
 type Props = {
   imports: DataImportSummary[];
   activeId: string | undefined;
@@ -35,6 +46,7 @@ export function ImportHistory({ imports, activeId, onOpen, onDelete, busyId }: P
                 <TableHead>Type</TableHead>
                 <TableHead className="text-right">Rows</TableHead>
                 <TableHead className="text-right">Problems</TableHead>
+                <TableHead>Result</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="w-10"><span className="sr-only">Actions</span></TableHead>
               </TableRow>
@@ -56,15 +68,17 @@ export function ImportHistory({ imports, activeId, onOpen, onDelete, busyId }: P
                   <TableCell className="text-muted-foreground">{item.target_entity ? titleCase(item.target_entity) : "—"}</TableCell>
                   <TableCell className="tabular text-right">{formatInteger(item.total_rows)}</TableCell>
                   <TableCell className="tabular text-right">{item.status === "uploaded" ? "—" : formatInteger(item.error_count)}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{resultText(item)}</TableCell>
                   <TableCell>
                     <ImportStatusBadge status={item.status} />
                   </TableCell>
                   <TableCell>
                     <Button
+                      title={item.status === "completed" ? "Imported files are kept as an audit trail" : undefined}
                       variant="ghost"
                       size="icon-sm"
                       aria-label={`Delete ${item.original_filename}`}
-                      disabled={busyId === item.id}
+                      disabled={busyId === item.id || item.status === "completed"}
                       onClick={(e) => {
                         e.stopPropagation();
                         onDelete(item.id);

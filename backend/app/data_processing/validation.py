@@ -1,8 +1,14 @@
-"""Row-level validation of an imported table against a target schema."""
+"""Row-level validation of an imported table against a target schema.
+
+Validation and transformation are the same operation: `coerce_value` either returns the
+typed value that will be written to the database or raises a FieldError explaining why it
+can't. So a row that passes validation is guaranteed to be written exactly as validated.
+"""
 
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
+from typing import Any
 
 import pandas as pd
 
@@ -12,11 +18,17 @@ from app.data_processing.targets import FieldSpec, TargetSpec
 
 @dataclass(frozen=True)
 class Issue:
-    row_number: int | None  # spreadsheet line number (header = line 1); None for file-level
+    row_number: int | None  # spreadsheet row number (header = row 1); None for file-level
     column_name: str | None
     error_code: str
     message: str
     raw_value: str | None = None
+
+
+@dataclass(frozen=True)
+class ParsedRow:
+    row_number: int
+    values: dict[str, Any]  # field name -> typed value (None when an optional cell is empty)
 
 
 @dataclass
@@ -25,10 +37,23 @@ class ValidationReport:
     valid_rows: int = 0
     invalid_rows: int = 0
     issues: list[Issue] = field(default_factory=list)
+    rows: list[ParsedRow] = field(default_factory=list)  # valid rows only, typed
 
     @property
     def is_valid(self) -> bool:
         return not self.issues
+
+    @property
+    def has_mapping_errors(self) -> bool:
+        """Problems with the mapping itself (not with individual rows) block processing."""
+        return any(i.row_number is None for i in self.issues)
+
+
+class FieldError(ValueError):
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
 
 
 def check_mapping(spec: TargetSpec, mapping: dict[str, str], columns: list[str]) -> list[Issue]:
@@ -37,81 +62,79 @@ def check_mapping(spec: TargetSpec, mapping: dict[str, str], columns: list[str])
     known_fields = {f.name for f in spec.fields}
     for field_name, column in mapping.items():
         if field_name not in known_fields:
-            issues.append(
-                Issue(
-                    None, column, "unknown_field", f"'{field_name}' is not a field of {spec.label}."
-                )
-            )
+            message = f"'{field_name}' is not a field of {spec.label}."
+            issues.append(Issue(None, column, "unknown_field", message))
         if column not in columns:
-            issues.append(
-                Issue(None, column, "unknown_column", f"Column '{column}' is not in the file.")
-            )
+            message = f"Column '{column}' is not in the file."
+            issues.append(Issue(None, column, "unknown_column", message))
     for f in spec.fields:
         if f.required and f.name not in mapping:
-            issues.append(
-                Issue(
-                    None,
-                    None,
-                    "required_field_unmapped",
-                    f"Required field '{f.label}' is not mapped to a column.",
-                )
-            )
+            message = f"Required field '{f.label}' is not mapped to a column."
+            issues.append(Issue(None, None, "required_field_unmapped", message))
     mapped_columns = list(mapping.values())
     for column in sorted({c for c in mapped_columns if mapped_columns.count(c) > 1}):
-        issues.append(
-            Issue(
-                None,
-                column,
-                "column_mapped_twice",
-                f"Column '{column}' is mapped to more than one field.",
-            )
-        )
+        message = f"Column '{column}' is mapped to more than one field."
+        issues.append(Issue(None, column, "column_mapped_twice", message))
     return issues
 
 
-def _check_value(
-    spec: FieldSpec, raw: str, date_format: str, today: date
-) -> tuple[str, str] | None:
-    """Return (error_code, message) if `raw` is invalid for `spec`, else None."""
-    if raw == "":
-        return ("required", f"{spec.label} is required.") if spec.required else None
-    if spec.max_length is not None and len(raw) > spec.max_length:
-        return "too_long", f"{spec.label} must be at most {spec.max_length} characters."
-    try:
-        match spec.type:
-            case "decimal":
-                number: Decimal | int = parsers.parse_decimal(raw)
-            case "integer":
-                number = parsers.parse_integer(raw)
-            case "date":
-                parsed = parsers.parse_date(raw, date_format)
-                if spec.not_in_future and parsed > today:
-                    return "date_in_future", f"{spec.label} {parsed.isoformat()} is in the future."
-                return None
-            case "choice":
-                if parsers.normalise_choice(raw) not in spec.choices:
-                    allowed = ", ".join(spec.choices)
-                    return (
-                        "invalid_choice",
-                        f"'{raw}' is not a valid {spec.label.lower()}. Allowed: {allowed}.",
-                    )
-                return None
-            case "email":
-                return (
-                    None
-                    if parsers.is_email(raw)
-                    else ("invalid_email", f"'{raw}' is not a valid email address.")
-                )
-            case _:
-                return None
-    except ValueError as exc:
-        return f"invalid_{spec.type}", f"{spec.label}: {exc}."
+def _check_range(spec: FieldSpec, number: Decimal | int) -> None:
     if spec.min_value is not None:
         too_small = number <= spec.min_value if spec.exclusive_min else number < spec.min_value
         if too_small:
             qualifier = "greater than" if spec.exclusive_min else "at least"
-            return "out_of_range", f"{spec.label} must be {qualifier} {spec.min_value}."
-    return None
+            raise FieldError("out_of_range", f"{spec.label} must be {qualifier} {spec.min_value}.")
+    if spec.max_value is not None and number > spec.max_value:
+        raise FieldError("out_of_range", f"{spec.label} must be at most {spec.max_value:,}.")
+
+
+def coerce_value(spec: FieldSpec, raw: str, *, date_format: str, today: date) -> Any:
+    """Convert a raw cell to the value stored in the database, or raise FieldError.
+
+    Returns None for an empty optional cell.
+    """
+    if raw == "":
+        if spec.required:
+            raise FieldError("required", f"{spec.label} is required.")
+        return None
+    if spec.max_length is not None and len(raw) > spec.max_length:
+        raise FieldError("too_long", f"{spec.label} must be at most {spec.max_length} characters.")
+    try:
+        match spec.type:
+            case "decimal":
+                number = parsers.parse_decimal(raw)
+                _check_range(spec, number)
+                return number
+            case "integer":
+                integer = parsers.parse_integer(raw)
+                _check_range(spec, integer)
+                return integer
+            case "date":
+                parsed = parsers.parse_date(raw, date_format)
+                if spec.not_in_future and parsed > today:
+                    raise FieldError(
+                        "date_in_future", f"{spec.label} {parsed.isoformat()} is in the future."
+                    )
+                return parsed
+            case "choice":
+                choice = parsers.normalise_choice(raw)
+                if choice not in spec.choices:
+                    allowed = ", ".join(spec.choices)
+                    raise FieldError(
+                        "invalid_choice",
+                        f"'{raw}' is not a valid {spec.label.lower()}. Allowed: {allowed}.",
+                    )
+                return choice
+            case "email":
+                if not parsers.is_email(raw):
+                    raise FieldError("invalid_email", f"'{raw}' is not a valid email address.")
+                return raw.strip().lower()
+            case _:
+                return raw
+    except FieldError:
+        raise
+    except ValueError as exc:
+        raise FieldError(f"invalid_{spec.type}", f"{spec.label}: {exc}.") from None
 
 
 def validate_table(
@@ -125,38 +148,37 @@ def validate_table(
         return report
 
     invalid_rows: set[int] = set()
+    parsed: dict[int, dict[str, Any]] = {}
     mapped = [(spec.field(name), column) for name, column in mapping.items()]
-    # The frame index holds each row's spreadsheet row number (see readers.read_csv).
+    # The frame index holds each row's spreadsheet row number (see readers).
     for index, *row in frame[[c for _, c in mapped]].itertuples(index=True, name=None):
         line = int(index)
+        values: dict[str, Any] = {}
         for (field_spec, column), raw in zip(mapped, row, strict=True):
-            problem = _check_value(field_spec, raw, date_format, today)
-            if problem:
-                code, message = problem
-                report.issues.append(Issue(line, column, code, message, raw or None))
+            try:
+                values[field_spec.name] = coerce_value(
+                    field_spec, raw, date_format=date_format, today=today
+                )
+            except FieldError as error:
+                report.issues.append(Issue(line, column, error.code, error.message, raw or None))
                 invalid_rows.add(line)
+        parsed[line] = values
 
     # Uniqueness within the file (e.g. two rows with the same SKU).
     for field_spec, column in mapped:
         if not field_spec.unique:
             continue
-        values = frame[column].str.lower()
-        duplicated = frame[(values != "") & values.duplicated(keep="first")]
+        values_lower = frame[column].str.lower()
+        duplicated = frame[(values_lower != "") & values_lower.duplicated(keep="first")]
         for index in duplicated.index:
             line = int(index)
             raw = str(frame.at[index, column])
-            report.issues.append(
-                Issue(
-                    line,
-                    column,
-                    "duplicate_value",
-                    f"{field_spec.label} '{raw}' appears more than once in the file.",
-                    raw,
-                )
-            )
+            message = f"{field_spec.label} '{raw}' appears more than once in the file."
+            report.issues.append(Issue(line, column, "duplicate_value", message, raw))
             invalid_rows.add(line)
 
     report.issues.sort(key=lambda i: (i.row_number or 0, i.column_name or ""))
     report.invalid_rows = len(invalid_rows)
     report.valid_rows = report.total_rows - report.invalid_rows
+    report.rows = [ParsedRow(line, v) for line, v in parsed.items() if line not in invalid_rows]
     return report

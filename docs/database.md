@@ -43,9 +43,9 @@ erDiagram
 |---|---|---|
 | `businesses` | Tenant; currency, time zone, date format | `slug` unique |
 | `users` | People using the app (auth not yet implemented) | `email` unique |
-| `customers` | Trading accounts, credit limit and terms | unique (`business_id`, `code`); non-negative limit/terms |
+| `customers` | Trading accounts, credit limit and terms; `data_import_id` if created by an import | unique (`business_id`, `code`); non-negative limit/terms |
 | `suppliers` | Stock and service suppliers, lead time | unique (`business_id`, `code`) |
-| `products` | Catalogue: current unit cost & price | unique (`business_id`, `sku`) |
+| `products` | Catalogue: current unit cost & price; `data_import_id` if created by an import | unique (`business_id`, `sku`) |
 | `inventory_items` | Stock of a product at a location | unique (`product_id`, `location`); qty ≥ 0 |
 | `sales` | Customer orders; `total_amount` = Σ line totals | unique sale number; index (`business_id`, `sale_date`) |
 | `sale_items` | Lines; `unit_price` charged and `unit_cost` snapshot | qty > 0 |
@@ -53,8 +53,8 @@ erDiagram
 | `payments` | Money received against an invoice | amount > 0; index (`business_id`, `payment_date`) |
 | `deliveries` | Fulfilment, scheduled vs delivered | index (`business_id`, `scheduled_date`) |
 | `purchase_orders` / `purchase_order_items` | Stock bought; receiving increases inventory | index (`business_id`, `received_date`) |
-| `expenses` | Operating expenses by category; optional link to the import that created it | amount > 0; indexes by date and category |
-| `data_imports` | Uploaded files: status, profile, preview, mapping | status/target CHECKs |
+| `expenses` | Operating expenses by category; `payment_method` may be unknown (imported data); `data_import_id` links to the import that created it | amount > 0; indexes by date and category |
+| `data_imports` | Uploaded files: status, profile, preview, mapping, SHA-256 fingerprint, processing summary (JSONB) | status/target CHECKs; index on `file_sha256` |
 | `import_errors` | Row-level validation problems (model `ImportRowError` — `ImportError` is a Python built-in) | cascade-deleted with the import |
 
 ## Deletion policies
@@ -63,7 +63,8 @@ erDiagram
 - **Customers, products, suppliers** referenced by financial records are `RESTRICT`ed:
   you cannot silently delete history. (Deactivate via `is_active` instead.)
 - **Sale items, PO items, import errors** cascade with their parent document.
-- Optional references (preferred supplier, expense supplier, uploader) are `SET NULL`.
+- Optional references (preferred supplier, expense supplier, uploader, `data_import_id`) are `SET NULL`.
+- A **completed import** cannot be deleted through the API: it is the audit trail for the records it wrote.
 
 ## Derived, not stored
 
@@ -74,6 +75,11 @@ stored to avoid re-aggregating line items for every revenue query; the code that
 sales keeps it equal to the sum of its lines (verified by `tests/unit/test_simulation.py`).
 
 ## Migrations
+
+| Revision | Change |
+|---|---|
+| `0001` | Initial schema (16 tables) |
+| `0002` | Import processing: `data_imports.file_sha256`, `sheet_name`, `duplicate_policy`, `processing_summary`; `data_import_id` on customers and products; `expenses.payment_method` nullable. Its downgrade refuses to run while expenses without a payment method exist, rather than inventing values. |
 
 ```bash
 cd backend

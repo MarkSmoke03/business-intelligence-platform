@@ -14,9 +14,9 @@ analysis → visualisation → insights*. Where each stage lives today:
 | Stage | Where | Status |
 |---|---|---|
 | Raw data | Demo simulation (`app/seed/simulation.py`) or uploaded CSV | ✅ |
-| Ingestion | `data_processing/readers.py` — encoding, delimiter, structural checks | ✅ CSV; Excel planned |
+| Ingestion | `data_processing/readers.py` — CSV & Excel, structural checks | ✅ |
 | Validation | `data_processing/validation.py` driven by declarative `targets.py` | ✅ |
-| Transformation & storage | Writing validated rows into business tables | ⏳ Phase 4 |
+| Transformation & storage | `services/import_processing.py` — dry-run plan, duplicate handling, one-transaction write | ✅ expenses, customers, products |
 | Analysis | `services/analytics/queries.py` (SQL aggregates) + `domain/` (pure maths) | ✅ |
 | Visualisation | `frontend/features/dashboard` | ✅ Overview |
 | Insights | KPI context lines and alerts generated from data | ✅ rule-based; AI later |
@@ -29,7 +29,7 @@ analysis → visualisation → insights*. Where each stage lives today:
 | `services/` | Business use-cases; build responses from queries + domain functions | know about HTTP |
 | `services/analytics/queries.py` | One function per business question, executed in SQL | format output |
 | `domain/` | Pure calculations (periods, % change, ageing, stock status) | do I/O — so it is trivially unit-tested |
-| `data_processing/` | File parsing, profiling, validation | touch the database |
+| `data_processing/` | File parsing, profiling, validation/coercion | touch the database |
 | `models/`, `schemas/` | Database tables / API contracts | — |
 
 **Why no repository layer?** Analytics here are aggregate queries, not CRUD on single

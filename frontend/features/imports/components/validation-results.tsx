@@ -19,8 +19,8 @@ export function ValidationResults({ detail }: { detail: DataImportDetail }) {
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {formatInteger(detail.valid_rows ?? 0)} of {formatInteger(detail.total_rows)} rows are valid
-            {detail.invalid_rows ? ` · ${formatInteger(detail.invalid_rows)} rows need fixing` : ""}. Nothing has been written to
-            your business data.
+            {detail.invalid_rows ? ` · ${formatInteger(detail.invalid_rows)} rows need fixing` : ""}.
+            {detail.status === "completed" ? "" : " Nothing has been written to your business data."}
           </p>
         </div>
       </div>

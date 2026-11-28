@@ -87,10 +87,11 @@ whose answers were worked out by hand, and assert the API returns exactly those 
   revenue trend (daily/weekly/monthly, with previous-period overlay), expense breakdown,
   top products with stock status, order volume, receivables ageing, inventory health with
   stock movement, paginated recent transactions, and computed alerts.
-- **Data Imports** — CSV upload (drag & drop), structural checks, column profiling and
-  preview, suggested column mapping, row-level validation with spreadsheet row numbers,
-  and import history. Writing validated rows into the database is the next phase and is
-  shown as locked rather than faked.
+- **Data Imports** — CSV and Excel (.xlsx) upload, structural checks, column profiling and
+  preview, suggested column mapping, row-level validation with spreadsheet row numbers, a
+  dry-run preview with duplicate handling (skip / update / import anyway), all-or-nothing
+  processing into expenses, customers or products, and a per-row results review.
+  See [`docs/imports.md`](docs/imports.md).
 - **API** — documented OpenAPI at `/docs`, consistent error envelope, health check with DB
   and migration status, request logging with request IDs.
 
@@ -99,6 +100,7 @@ whose answers were worked out by hand, and assert the API returns exactly those 
 - [`docs/architecture.md`](docs/architecture.md) — layers, data flow, key decisions
 - [`docs/database.md`](docs/database.md) — entities, constraints, deletion policies
 - [`docs/metrics.md`](docs/metrics.md) — exact definition of every metric
+- [`docs/imports.md`](docs/imports.md) — import workflow, duplicate rules and safety guarantees
 - [`PROJECT_STATUS.md`](PROJECT_STATUS.md) — what is done, what is next, known issues
 
 ## Repository layout

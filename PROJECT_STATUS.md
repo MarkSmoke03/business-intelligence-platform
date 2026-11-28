@@ -1,7 +1,6 @@
 # Project status
 
-_Last updated: 27 November 2026 — end of the first build session (Phases 1–3, plus the
-first part of Phases 4–6)._
+_Last updated: 28 November 2026 — Phase 4 (data imports) complete._
 
 ## Summary
 
@@ -10,9 +9,9 @@ first part of Phases 4–6)._
 | 1 — Foundation | Monorepo, Docker Compose (PostgreSQL), FastAPI, Next.js, env config, health check, logging, error handling | ✅ Done |
 | 2 — Dashboard | App shell (sidebar, header, selectors), KPI cards, charts, tables | ✅ Overview done; other sections are "planned" pages |
 | 3 — Data layer | 16-entity schema + migration, deterministic demo simulation, analytics services, API endpoints | ✅ Done |
-| 4 — Data imports | Upload, preview, validate, map, confirm | 🟡 Up to row validation; **processing not started** |
+| 4 — Data imports | Upload, preview, validate, map, confirm, process, review; CSV + Excel | ✅ Done for expenses, customers, products |
 | 5 — Analytics | Dashboard on real DB calculations | ✅ Overview; Sales/Finance/Inventory/Customers pages pending |
-| 6 — Quality | Tests, error handling, responsive design, docs | 🟡 Strong start (115 backend tests); no frontend tests yet |
+| 6 — Quality | Tests, error handling, responsive design, docs | 🟡 145 backend tests; no frontend tests yet |
 
 ## Completed
 
@@ -38,17 +37,31 @@ first part of Phases 4–6)._
 - [x] Data Imports: 7-step workflow, drag & drop, file details, column profiles, preview, mapping, validation results, history, delete
 - [x] Settings (read-only business profile from the API); honest "planned" pages for Sales, Finance, Inventory, Customers, Reports
 
-### Testing (backend: 115 tests, all passing)
+### Phase 4 — data imports (28 Nov)
+- [x] Excel `.xlsx` reader (first sheet; typed cells rendered like a CSV export; float-noise removal; `defusedxml` protection); CSV and Excel share one set of structural checks
+- [x] `coerce_value`: validation and transformation are one function, so validated rows are written exactly as validated; upper bounds match database precision
+- [x] Dry-run plan endpoint (`POST …/imports/{id}/plan`): create / update / unchanged / duplicate per row
+- [x] Process endpoint (`POST …/imports/{id}/process`): one transaction, row lock against double processing, explicit consent to skip invalid rows
+- [x] Duplicate policies: expenses skip / import anyway; customers & products skip / update (blank cells never erase data; matching key never rewritten)
+- [x] Same-file detection via SHA-256 fingerprint
+- [x] Lineage: `data_import_id` on expenses, customers and products; per-row outcomes stored on the import; completed imports kept as audit trail
+- [x] Migration `0002` (round-trip tested; guarded downgrade)
+- [x] UI: Confirm step (policy choice, outcome counts, per-row plan, skip-invalid consent), Review step, duplicate-file warning, results column in history
+- [x] Verified end to end in a browser: an Excel expense import changed the 7-day expense total by exactly the imported K 14,840.50; re-importing the same file planned 0 new records
+- [x] `docs/imports.md`
+
+### Testing (backend: 145 tests, all passing)
 - [x] Unit: % change, sentiment, profit, money rounding, ageing boundaries, stock status, inventory reconstruction, periods, bucketing, receivables summary, parsers, CSV reader, inference, validation, mapping suggestions, simulation invariants
 - [x] Integration (real PostgreSQL): every dashboard endpoint against a hand-computed dataset; health; imports flow; error envelopes
 - [x] Sample invalid datasets in `backend/tests/fixtures/`
+- [x] Phase 4: Excel reading, coercion, dry-run vs write, duplicate policies, blank-cell and key protection, invalid-row consent, process-once, imported data reaching the dashboard (mutation-checked: disabling a safeguard makes its test fail)
 
 ## Next steps (proposed order)
 
-1. **Phase 4 — import processing.** Transform validated rows and write them in one transaction; link created records to `data_imports` (the `expenses.data_import_id` column already exists); detect duplicates against existing records (e.g. existing customer codes / SKUs → update vs skip); show a results summary. Then add Excel (`.xlsx`) via a new reader.
-2. **Section pages** — Sales, Finance (P&L by month, payables, cash flow from payments), Inventory (per-SKU detail, open POs), Customers (list + profile).
-3. **Authentication & roles** — replace the demo session; scope every request to the user's business.
-4. **Frontend tests** — component tests for formatting and status logic; one Playwright smoke test of the dashboard and import flow.
+1. **Section pages** — Sales, Finance (P&L by month, payables, cash flow from payments), Inventory (per-SKU detail, open POs), Customers (list + profile).
+2. **Authentication & roles** — replace the demo session; scope every request to the user's business.
+3. **Frontend tests** — component tests for formatting and status logic; one Playwright smoke test of the dashboard and import flow.
+4. **Import follow-ups** — revert a completed import; choose a worksheet; import sales/invoices/payments (needs cross-record matching).
 5. **Reports & export** — CSV/PDF summaries.
 6. **AI insights** (later phase) — natural-language summaries grounded in the computed metrics.
 
@@ -69,13 +82,22 @@ first part of Phases 4–6)._
 | shadcn-style components written by hand | The shadcn registry was unreachable from the build environment; the output is the same kind of owned source code. `components.json` is included so `npx shadcn add` works later. |
 | URL holds dashboard state; each panel fetched separately in Suspense | Shareable views; independent loading and failure |
 | Browser → `/api/backend/*` rewrite → FastAPI | Single origin, no browser CORS, API URL kept server-side |
+| Validation and transformation are one function (`coerce_value`) | A row cannot pass validation and then be written differently |
+| Dry-run plan and processing share one planner; processing re-plans in its transaction | The preview cannot disagree with the result; no stale plans |
+| Duplicates: skip by default; update never erases with blanks; key never rewritten | The safe choice is the default; partial files can't wipe data |
+| Processing is synchronous, in one transaction, with a row lock | All-or-nothing and process-once without a job queue; adequate for the 50k-row limit |
+| Expense payment method nullable | Imports may not know it; inventing a default would be fabricated data |
+| Products import does not create stock records | Opening stock would break the movement-based history reconstruction; stock arrives via purchasing |
 | Import parsing with Python `csv` rather than `pandas.read_csv` | pandas silently "repairs" duplicate headers and ragged rows (it shifted data into an index column during testing); we must report these instead |
 
 ## Known issues & limitations
 
 - **Docker not verified in the build environment.** The Docker daemon could not run in the sandbox used to build this, so `docker-compose.yml` was validated with `docker compose config` and everything else was tested against a native PostgreSQL 16 with identical credentials. First `make db-up` on your machine is the real test.
 - **No authentication.** The user menu shows the business owner as a fixed "demo" user; anyone with network access to the API can read all data. Don't deploy publicly as-is.
-- **Import processing is not implemented** — imports stop after validation (clearly shown in the UI).
+- **Completed imports cannot be reverted** yet; mistakes must be corrected record by record (there is no record-editing UI yet either).
+- **Excel:** only the first worksheet is read; formula cells use Excel's last calculated value (a workbook saved by a tool that never calculated formulas will show them as empty).
+- **Imported customers and products are not visible in a list yet** — the Customers and Inventory pages are Phase 5. Imported expenses appear immediately on the Overview.
+- **Processing runs inside the HTTP request.** Fine up to the 50,000-row limit; larger files would need a background job (the `processing` status is reserved for that).
 - **Demo data ages.** History ends on the day you run `make seed`; re-seed to refresh.
 - **VAT is not modelled** — revenue is treated as net amounts.
 - **Inventory valuation uses current unit cost** (not FIFO/weighted average). Historical stock reconstruction assumes receipts and sales are the only stock movements (no adjustments/write-offs yet).

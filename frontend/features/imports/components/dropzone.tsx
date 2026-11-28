@@ -46,7 +46,7 @@ export function Dropzone({ file, onSelect, onClear, onUpload, uploading, problem
             </div>
             <div>
               <dt className="text-muted-foreground">Type</dt>
-              <dd className="font-medium">{file.type || "text/csv"}</dd>
+              <dd className="font-medium">{file.name.toLowerCase().endsWith(".xlsx") ? "Excel workbook" : "CSV"}</dd>
             </div>
             <div>
               <dt className="text-muted-foreground">Last modified</dt>
@@ -82,13 +82,15 @@ export function Dropzone({ file, onSelect, onClear, onUpload, uploading, problem
       )}
     >
       <UploadCloud className="mb-3 size-6 text-muted-foreground" aria-hidden="true" />
-      <p className="text-sm font-medium">Drag and drop a CSV file, or <span className="text-accent underline-offset-4 hover:underline">browse</span></p>
-      <p className="mt-1 text-xs text-muted-foreground">CSV up to 10 MB · comma, semicolon or tab separated · first row must be column names</p>
+      <p className="text-sm font-medium">Drag and drop a CSV or Excel file, or <span className="text-accent underline-offset-4 hover:underline">browse</span></p>
+      <p className="mt-1 text-xs text-muted-foreground">
+        CSV or Excel (.xlsx, first sheet) up to 10 MB · first row must be column names
+      </p>
       <input
         ref={inputRef}
         id={inputId}
         type="file"
-        accept=".csv,text/csv"
+        accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         className="sr-only"
         onChange={(e) => {
           const selected = e.target.files?.[0];
