@@ -3,10 +3,11 @@ import time
 
 from fastapi import APIRouter, Response, status
 from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import DBAPIError
 
 from app.api.deps import DbSession
 from app.core.config import get_settings
+from app.db.diagnostics import describe as describe_database_problem
 from app.schemas.health import DatabaseHealth, HealthOut
 
 router = APIRouter(tags=["health"])
@@ -25,9 +26,10 @@ def health(session: DbSession, response: Response) -> HealthOut:
         database = DatabaseHealth(
             status="ok", latency_ms=round(latency, 2), migration_revision=revision
         )
-    except SQLAlchemyError as exc:
-        logger.warning("Health check: database unavailable (%s)", exc.__class__.__name__)
-        database = DatabaseHealth(status="unavailable")
+    except DBAPIError as exc:
+        problem = describe_database_problem(exc)
+        logger.warning("Health check: %s", problem.code)
+        database = DatabaseHealth(status="unavailable", problem=problem.message)
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
 
     return HealthOut(

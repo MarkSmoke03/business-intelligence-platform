@@ -14,7 +14,7 @@ _Last updated: 28 November 2026 — all six planned phases complete, plus authen
 | 5 — Analytics | Sales, Finance, Inventory, Customers (+ customer profiles) | ✅ |
 | 6 — Quality | Reports, frontend tests, CI, documentation, browser verification | ✅ |
 
-Tests: **183 backend** (unit + integration against PostgreSQL) and **15 frontend**, all passing.
+Tests: **190 backend** (unit + integration against PostgreSQL) and **15 frontend**, all passing.
 
 ## Completed — by phase
 
@@ -81,6 +81,8 @@ Tests: **183 backend** (unit + integration against PostgreSQL) and **15 frontend
 | Cash flow assumes expenses are paid when incurred | There is no separate expense-payment record |
 | Supplier payment dates from a separate random stream | Adding them did not change any previously generated numbers |
 | CSV reports, not PDF | Spreadsheet-friendly and dependency-free; PDF can be added later |
+| Docker database on host port 5433 | A PostgreSQL installed directly on Windows also listens on localhost:5432 without Docker reporting a conflict; the API then reached the wrong server (found during first Windows setup) |
+| Database errors are classified (login rejected / not migrated / unreachable) | A generic "unavailable" hid the real cause; the message now names it and the fix |
 
 ## Known issues & limitations
 

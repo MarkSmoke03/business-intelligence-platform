@@ -11,8 +11,10 @@ from typing import Any
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.db.diagnostics import describe as describe_database_problem
 
 logger = logging.getLogger(__name__)
 
@@ -75,11 +77,19 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(OperationalError)
     async def handle_db_unavailable(request: Request, exc: OperationalError) -> JSONResponse:
+        problem = describe_database_problem(exc)
         logger.error("Database error on %s %s: %s", request.method, request.url.path, exc.orig)
+        return _envelope(status.HTTP_503_SERVICE_UNAVAILABLE, problem.code, problem.message)
+
+    @app.exception_handler(ProgrammingError)
+    async def handle_db_programming(request: Request, exc: ProgrammingError) -> JSONResponse:
+        problem = describe_database_problem(exc)
+        if problem.code == "database_not_migrated":
+            logger.error("Database not migrated (%s %s)", request.method, request.url.path)
+            return _envelope(status.HTTP_503_SERVICE_UNAVAILABLE, problem.code, problem.message)
+        logger.exception("Database programming error on %s %s", request.method, request.url.path)
         return _envelope(
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-            "database_unavailable",
-            "The database is currently unavailable.",
+            status.HTTP_500_INTERNAL_SERVER_ERROR, "internal_error", "An unexpected error occurred."
         )
 
     @app.exception_handler(Exception)

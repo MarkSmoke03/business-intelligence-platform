@@ -22,9 +22,9 @@ class Settings(BaseSettings):
     app_env: Literal["development", "test", "production"] = "development"
     log_level: str = "INFO"
 
-    database_url: str = "postgresql+psycopg://ledgerlens:ledgerlens@localhost:5432/ledgerlens"
+    database_url: str = "postgresql+psycopg://ledgerlens:ledgerlens@localhost:5433/ledgerlens"
     test_database_url: str = (
-        "postgresql+psycopg://ledgerlens:ledgerlens@localhost:5432/ledgerlens_test"
+        "postgresql+psycopg://ledgerlens:ledgerlens@localhost:5433/ledgerlens_test"
     )
 
     # Stored as a raw comma-separated string; use `cors_origin_list` to read it.

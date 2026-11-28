@@ -60,9 +60,12 @@ A3. FIRST-TIME SETUP - MAC / LINUX
   folder:
 
     make setup      installs Python + Node packages, creates settings files
-    make db-up      starts PostgreSQL in Docker (and waits until it is ready)
+    make db-up      starts PostgreSQL in Docker on port 5433 (waits until ready)
     make migrate    creates all the database tables
     make seed       loads two years of demo data (takes a few seconds)
+
+  Port 5433 (not PostgreSQL's usual 5432) is deliberate: it can't clash with a
+  PostgreSQL that may already be installed on your computer.
 
   Then go to A5 to start the app.
 
@@ -181,7 +184,7 @@ A8. RESET OR REFRESH THE DEMO DATA
 A9. RUN THE CHECKS
 --------------------------------------------------------------------------------
 
-    make test        backend tests (183) + frontend tests (15)
+    make test        backend tests (190) + frontend tests (15)
     make lint        code style checks (Python + TypeScript)
     make typecheck   TypeScript type check
 
@@ -198,13 +201,45 @@ A10. TROUBLESHOOTING
   "LedgerLens can't load your workspace / Could not reach the LedgerLens API"
       The backend is not running. Start it (A5, terminal 1).
 
-  "connection refused ... port 5432" when running the API, migrate or seed
-      The database is not running. Open Docker Desktop, then: make db-up
+  "The database at localhost:543x rejected the LedgerLens login"
+  (older versions: "The database is currently unavailable", and the API window
+   shows: password authentication failed for user "ledgerlens")
+      Another PostgreSQL - usually one installed directly on Windows - answers on
+      that port instead of the Docker database. Check with (PowerShell):
 
-  "port is already allocated" / "address already in use" for 5432
-      Another PostgreSQL is installed on your computer. Create a file named
-      .env in the ledgerlens folder containing:  POSTGRES_PORT=5433
-      and change 5432 to 5433 in both URLs inside backend/.env. Then make db-up.
+          Get-Service *postgres*
+
+      If a postgresql service is listed as Running, that's it. The project uses
+      port 5433 for its Docker database to avoid exactly this. If your copy
+      still uses 5432 (set up before this fix), switch it:
+
+        1. In the ledgerlens folder, create a file named .env containing
+              POSTGRES_PORT=5433
+           PowerShell:  Set-Content -Path .env -Value "POSTGRES_PORT=5433"
+        2. docker compose up -d --wait db      (recreates it on port 5433;
+                                                your data is kept)
+        3. In backend/.env change ":5432/" to ":5433/" in BOTH URLs.
+           PowerShell:  (Get-Content backend\.env) -replace ':5432/', ':5433/' | Set-Content backend\.env
+        4. Stop the API (Ctrl+C) and start it again.
+        5. If you never ran them successfully: run the migrations and the seed
+           (A3 / A4).
+
+  "The database has no LedgerLens tables yet"
+      The migrations have not run against this database. Run them, then seed:
+          make migrate && make seed
+          (Windows: cd backend, .venv\Scripts\alembic upgrade head,
+                    .venv\Scripts\python -m app.seed)
+
+  "Can't reach the database at localhost:5433" / "connection refused"
+      The database is not running. Open Docker Desktop, then: make db-up
+      (Windows: docker compose up -d --wait db)
+
+  "port is already allocated" for 5433
+      Something else uses 5433 too. Pick another free port (e.g. 5434) in the
+      ledgerlens/.env file and in both URLs in backend/.env, then make db-up.
+
+  The API health check tells you which of these it is:
+      http://localhost:8000/api/v1/health   -> "database" -> "problem"
 
   Port 3000 or 8000 already in use
       Another program uses it. Close it, or stop an older LedgerLens terminal.
@@ -321,7 +356,7 @@ B4. WHERE THINGS LIVE (folder map)
       app/data_processing/    reading + validating uploaded files
       app/seed/               the demo-data simulation
       migrations/             database changes over time (Alembic, 0001-0004)
-      tests/                  183 automated tests (unit + real database)
+      tests/                  190 automated tests (unit + real database)
 
     frontend/               THE FACE (TypeScript / React / Next.js)
       app/                    the pages (/, /sales, /finance, /login, ...)
@@ -390,7 +425,7 @@ B6. SECURITY IN PLAIN WORDS
 B7. HOW WE KNOW IT WORKS
 --------------------------------------------------------------------------------
 
-  - 183 backend tests. Many load a tiny business whose answers were worked out
+  - 190 backend tests. Many load a tiny business whose answers were worked out
     by hand (revenue 470, net profit 50, receivables 810...) and check the API
     returns exactly those numbers.
   - Safety-critical tests were "mutation checked": the protection was removed

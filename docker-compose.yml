@@ -12,7 +12,9 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ledgerlens}
       POSTGRES_DB: ${POSTGRES_DB:-ledgerlens}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      # 5433 on your computer (not the usual 5432) so it never collides with a PostgreSQL
+      # installed directly on the machine. Inside the container it is still 5432.
+      - "${POSTGRES_PORT:-5433}:5432"
     volumes:
       - ledgerlens-pgdata:/var/lib/postgresql/data
       # Runs once, on first start with an empty volume: creates the test database.

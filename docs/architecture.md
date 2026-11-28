@@ -1,7 +1,7 @@
 # Architecture
 
 ```
-Browser ──► Next.js (frontend, :3000) ──► FastAPI (backend, :8000) ──► PostgreSQL (:5432)
+Browser ──► Next.js (frontend, :3000) ──► FastAPI (backend, :8000) ──► PostgreSQL (:5433)
              server components fetch        routers → services → SQL
              /api/backend/* rewrite ──────►  (browser uploads go via the rewrite)
 ```

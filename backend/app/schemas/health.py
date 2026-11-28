@@ -7,6 +7,7 @@ class DatabaseHealth(ApiModel):
     status: Literal["ok", "unavailable"]
     latency_ms: float | None = None
     migration_revision: str | None = None
+    problem: str | None = None  # what is wrong and what to do, when unavailable
 
 
 class HealthOut(ApiModel):

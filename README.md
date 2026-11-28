@@ -63,7 +63,7 @@ Windows commands without `make` are in `START_HERE.txt` § A4.
 ## Quality checks
 
 ```bash
-make test        # 183 backend tests (unit + integration on PostgreSQL) + 15 frontend tests
+make test        # 190 backend tests (unit + integration on PostgreSQL) + 15 frontend tests
 make lint        # ruff (Python) + ESLint (TypeScript)
 make typecheck   # tsc --noEmit
 ```
