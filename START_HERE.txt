@@ -3,6 +3,8 @@
   Business Operations Intelligence Platform
 ================================================================================
 
+For a deeper, hands-on tour of the concepts and code, see LEARNING_GUIDE.txt.
+
 This guide has two halves:
 
   PART A - HOW TO RUN IT        install, start, sign in, take a tour, fix problems

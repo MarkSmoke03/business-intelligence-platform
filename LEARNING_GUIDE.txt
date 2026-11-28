@@ -1,0 +1,796 @@
+================================================================================
+  UNDERSTANDING LEDGERLENS
+  A guided tour of what we built - concepts, code and hands-on exercises
+================================================================================
+
+HOW TO USE THIS GUIDE
+
+  You already have LedgerLens running (database in Docker, backend on :8000,
+  website on :3000). This guide walks through it in the order that makes most
+  sense for learning:
+
+     1  The big idea in one page
+     2  The business ideas behind the numbers
+     3  What happens when you open a page (one request, start to finish)
+     4  The database
+     5  The backend, layer by layer
+     6  Where the demo data comes from
+     7  Data imports
+     8  Sign-in and security
+     9  The frontend
+    10  Tests
+    11  Hands-on lab (12 exercises, with expected results)
+    12  Glossary
+    13  What to learn next, and features to try building yourself
+
+  Every "> Try it" box is something to do on your own computer. Commands are
+  for Windows PowerShell, run from the project folder
+  (C:\Users\hp\Downloads\business-intelligence-platform-main) unless the box
+  says otherwise.
+
+  File paths look like backend/app/domain/metrics.py. Open them in any editor
+  (VS Code is recommended: https://code.visualstudio.com) and read along.
+  You do not need to understand every line. Aim to understand what each file
+  is FOR and how the pieces connect.
+
+
+################################################################################
+  1. THE BIG IDEA IN ONE PAGE
+################################################################################
+
+  Problem    Small businesses keep their data in many places: spreadsheets,
+             invoices, stock books. Nobody can see the whole picture.
+
+  Solution   One place where the data lives (a database), a "brain" that
+             calculates what the data means (the backend), and a "face" that
+             shows it (the website).
+
+      Browser ---> WEBSITE (Next.js)  ---> BACKEND (FastAPI) ---> DATABASE
+      you          localhost:3000         localhost:8000         PostgreSQL
+                   shows things           calculates things      remembers things
+                   TypeScript/React       Python                 in Docker, :5433
+
+  The ONE rule that makes LedgerLens trustworthy:
+
+      Every number on screen is calculated by the backend from records in the
+      database. Nothing is typed in by hand. If the data changes, the numbers
+      change.
+
+  The data pipeline (the path data travels):
+
+      raw data -> ingestion -> validation -> transformation -> storage
+               -> analysis -> visualisation -> insights
+
+  Section 3 follows one number along this path. Section 7 follows an uploaded
+  file along it.
+
+
+################################################################################
+  2. THE BUSINESS IDEAS BEHIND THE NUMBERS
+################################################################################
+
+  You cannot judge a dashboard without knowing what the numbers mean. These are
+  the ideas LedgerLens is built on (exact definitions: docs/metrics.md).
+
+  REVENUE            Money from sales you made in a period (whether or not the
+                     customer has paid yet). Cancelled sales don't count.
+
+  COST OF GOODS SOLD (COGS)
+                     What the products you sold cost YOU to buy. If you sell a
+                     bag for K 289 that cost K 232, the COGS is K 232.
+
+  GROSS PROFIT       Revenue - COGS. What is left from sales after paying for
+                     the goods. Gross margin = gross profit / revenue.
+
+  OPERATING EXPENSES Costs of running the business: salaries, rent, fuel,
+                     electricity, marketing...
+
+  NET PROFIT         Revenue - COGS - operating expenses. The bottom line.
+
+    Why buying stock is NOT an expense:
+      Buying K 100,000 of fertiliser doesn't make you poorer. You swapped cash
+      for fertiliser. It becomes a cost (COGS) only when you SELL it. If we
+      counted the purchase as an expense AND counted COGS, we would subtract
+      the same money twice. This is a classic beginner mistake we avoided.
+
+  PROFIT vs CASH     They are different. You can be profitable and still run
+                     out of money:
+                       - customers pay you weeks after a sale (receivables)
+                       - you pay suppliers before you sell the stock
+                     Look at Finance: the business is profitable all year, yet
+                     cash flow goes NEGATIVE in October/November. It bought
+                     lots of fertiliser for planting season before customers
+                     paid. That is a real insight a business owner needs.
+
+  RECEIVABLES        Money customers owe you (unpaid invoices).
+    Overdue          Unpaid after the due date.
+    Ageing           Grouping unpaid invoices by age: 0-30, 31-60, 61-90, 90+
+                     days. The older the debt, the less likely to be paid.
+    DSO              Days Sales Outstanding: "how many days of sales are still
+                     unpaid". Lower is better.
+    Days to pay      How long a customer usually takes to pay (weighted by
+                     amount, so one small slow invoice doesn't dominate).
+    Credit limit     The most a customer is allowed to owe. "Credit used 293%"
+                     means they owe almost three times their limit.
+
+  PAYABLES           Money YOU owe suppliers (goods received, not yet paid).
+
+  INVENTORY VALUE    Stock on hand x what it cost.
+    Reorder level    When stock falls to this, order more.
+    Days of cover    Stock on hand / average units sold per day. "How many
+                     days until we run out at the current sales rate?"
+    Slow-moving      Stock that isn't selling (money sitting on shelves).
+
+  COMPARING PERIODS  Every number is compared with the period of equal length
+                     just before it (last 30 days vs the 30 days before that).
+                     Comparing a 30-day month with a 31-day month would be
+                     unfair, so the lengths always match.
+
+  GOOD or BAD?       Up is not always good. Revenue up = green. Expenses up =
+                     red. Inventory value up = neutral (more stock isn't
+                     automatically good). See classify_change() in
+                     backend/app/domain/metrics.py.
+
+
+################################################################################
+  3. ONE REQUEST, START TO FINISH: "TOTAL REVENUE" ON THE OVERVIEW
+################################################################################
+
+  This is the most important section. Once you understand this journey, you
+  understand the architecture.
+
+  STEP 1 - The browser asks for the page
+    You open http://localhost:3000/ . Your browser sends its session cookie
+    (ll_session) along automatically.
+
+  STEP 2 - The website checks you are signed in
+    frontend/proxy.ts      "No ll_session cookie? Go to /login."
+    It only checks the cookie EXISTS. The backend decides if it is valid.
+
+  STEP 3 - The page is built ON THE SERVER
+    frontend/app/(app)/page.tsx           the Overview page
+    frontend/features/dashboard/components/kpi-grid.tsx  -> KpiGrid()
+    These are "server components": React code that runs on the Next.js
+    server, not in your browser. KpiGrid() calls the backend:
+
+    frontend/lib/api/server.ts -> apiGet()
+        GET http://localhost:8000/api/v1/businesses/<id>/dashboard/kpis?period=30d
+        with the header  Authorization: Bearer <your session token>
+
+  STEP 4 - The backend receives the request
+    backend/app/main.py                    creates the app, logs every request
+    backend/app/api/v1/dashboard.py        the URL "/dashboard/kpis" -> kpis()
+
+    Before kpis() runs, FastAPI runs its "dependencies"
+    (backend/app/api/deps.py):
+      get_auth()       is the token a valid, unexpired session?  else 401
+      get_business()   is this business YOURS?                   else 404
+      get_period()     "30d" -> real dates in Lusaka time,
+                       plus the equally long previous period
+
+  STEP 5 - The business question
+    backend/app/services/analytics/dashboard.py -> build_kpis()
+      calls backend/app/services/analytics/queries.py -> revenue_and_orders()
+      which runs SQL roughly like:
+
+        SELECT SUM(total_amount), COUNT(id)
+        FROM sales
+        WHERE business_id = :yours
+          AND status = 'completed'
+          AND sale_date BETWEEN :start AND :end;
+
+      It runs once for this period and once for the previous period.
+
+  STEP 6 - The maths
+    backend/app/domain/metrics.py
+      percentage_change(470, 390)  -> 20.5
+      classify_change(20.5, HIGHER_IS_BETTER) -> ("up", "positive")
+    build_kpis() also writes the sentence under the number
+    ("Farm Inputs drove the largest change ...").
+
+  STEP 7 - The answer goes back as JSON
+    backend/app/schemas/dashboard.py describes its exact shape. Money is sent
+    as TEXT ("5250059.16"), never as a computer "float" (see section 5).
+
+  STEP 8 - The website draws it
+    kpi-grid.tsx formats "5250059.16" as "K 5,250,059" using
+    frontend/lib/format.ts -> formatCurrency(), and sends finished HTML to
+    your browser.
+
+  Notice: your browser NEVER talks to the backend directly for this. The
+  Next.js server does it. (The exceptions are file uploads, settings and
+  report downloads, which go through /api/backend/... - a "rewrite" in
+  frontend/next.config.ts that forwards them to the backend.)
+
+  > Try it (exercise 3 in section 11 lets you watch this happen live)
+
+
+################################################################################
+  4. THE DATABASE
+################################################################################
+
+  WHAT IT IS
+    PostgreSQL, running inside Docker. Docker is a "container": a tiny, isolated
+    computer with PostgreSQL pre-installed, so you don't install it yourself.
+    Its data lives in a Docker "volume" (ledgerlens_ledgerlens-pgdata), so it
+    survives restarts.
+
+  TABLES (like spreadsheets with strict rules)
+    businesses          the company (one per tenant)
+    users               people who sign in (with password HASH, never the password)
+    user_sessions       who is signed in (stores a HASH of each session token)
+    customers           who you sell to
+    suppliers           who you buy from
+    products            what you sell (current cost and price)
+    inventory_items     how many of each product you have
+    sales               orders (one row per order)
+    sale_items          the lines of an order (product, quantity, price, cost)
+    invoices            the bill for a sale (issue date, due date)
+    payments            money received against an invoice
+    deliveries          getting the order to the customer
+    purchase_orders     stock bought from suppliers (+ items)
+    expenses            operating costs
+    data_imports        uploaded files and what happened to them
+    import_errors       problems found in uploaded files
+
+  HOW TABLES CONNECT (relationships, via "foreign keys")
+
+    customers --< sales --< sale_items >-- products --< inventory_items
+                    |
+                    +--- invoices --< payments
+                    +--< deliveries
+    suppliers --< purchase_orders --< purchase_order_items >-- products
+
+    "--<" means "one ... many": one customer has many sales; one sale has many
+    sale_items. A foreign key is a column like sales.customer_id that must
+    point to a real customer. The database REFUSES a sale for a customer that
+    doesn't exist. Rules like this live in the database itself, so no bug in
+    the code can break them.
+
+  IMPORTANT CHOICES (backend/app/db/base.py, backend/app/models/)
+    - IDs are UUIDs (random 128-bit IDs like bdd640fb-0667-...), not 1, 2, 3.
+      They can't be guessed, and they can be created anywhere.
+    - Money is NUMERIC(14,2): exact decimals. Computers store normal decimal
+      numbers ("floats") in binary, where 0.1 + 0.2 = 0.30000000000000004.
+      That's unacceptable for money.
+    - Every table has created_at / updated_at.
+    - Some facts are CALCULATED, never stored: "is this invoice paid?",
+      "is it overdue?", "how much stock did we have last month?". A stored
+      copy could go out of date; a calculation can't.
+
+  MIGRATIONS (backend/migrations/versions/)
+    The database's structure changes over time. A migration is a script that
+    moves it from one version to the next:
+       0001  the first 16 tables
+       0002  import processing (lineage, fingerprints)
+       0003  sign-in (password hashes, sessions)
+       0004  supplier payments
+    "alembic upgrade head" applies any that haven't run yet. This is how
+    everyone's database ends up with exactly the same structure.
+
+  > Try it: exercise 4 (look inside the database with SQL).
+
+
+################################################################################
+  5. THE BACKEND, LAYER BY LAYER  (backend/app/)
+################################################################################
+
+  The backend is organised so each layer has ONE job. Read the files in this
+  order:
+
+  main.py                Starts the app. Adds request logging (every line you
+                         see in the API window), error handling, and connects
+                         all the URL modules.
+
+  api/v1/*.py            THE URLs ("endpoints"). Thin on purpose: read the
+                         request, call a service, return the result. No
+                         business rules here.
+                           auth.py        sign in / out / me / change password
+                           dashboard.py   Overview panels
+                           sections.py    Sales, Finance, Inventory, Customers
+                           imports.py     upload, validate, plan, process
+                           reports.py     CSV downloads
+                           health.py      "is everything OK?"
+
+  api/deps.py            "Who is asking, and are they allowed?" Runs before
+                         every endpoint (FastAPI "dependencies").
+
+  schemas/*.py           The exact SHAPE of every request and response
+                         (Pydantic models). FastAPI uses them to validate
+                         input and to generate the docs at /docs.
+
+  services/              THE BUSINESS LOGIC. One question per function, e.g.
+                         "build the KPIs", "plan this import".
+    analytics/queries.py   the SQL questions
+    analytics/*.py         one file per page (dashboard, sales, finance...)
+    auth.py                sign-in, sessions, lockout
+    imports.py             the import workflow
+    import_processing.py   writing imported rows safely
+    reports.py             CSV reports
+
+  domain/                PURE MATHS. No database, no internet. Given numbers,
+                         return numbers. That makes them easy to test.
+    periods.py             date ranges and comparison periods
+    metrics.py             % change, profit, ageing buckets, stock status
+    timeseries.py          daily / weekly / monthly buckets
+    receivables.py         summarising unpaid invoices
+
+  models/                The database tables, as Python classes (SQLAlchemy
+                         "ORM": Object-Relational Mapping - you work with
+                         Python objects, it writes the SQL).
+
+  data_processing/       Reading and checking uploaded files.
+  seed/                  The demo-data simulation.
+  core/                  Settings (from backend/.env), security, errors, logging.
+
+  WHY THE LAYERS?
+    If the "% change" rule lived inside a web page, you could only test it by
+    clicking around. Because it lives in domain/metrics.py, a test can check
+    50 cases in milliseconds. Separation makes things testable, replaceable
+    and understandable.
+
+  > Try it: exercises 1, 2 and 9.
+
+
+################################################################################
+  6. WHERE THE DEMO DATA COMES FROM  (backend/app/seed/)
+################################################################################
+
+  We could have typed "Revenue: K 5 million" into the dashboard. We didn't.
+  Instead, simulation.py SIMULATES two years of a Zambian distributor, day by
+  day:
+
+    - Customers place orders. More on weekdays, fewer on Sundays, more for
+      fertiliser and seed in planting season (October-December).
+    - Each order takes real stock off the shelf. If there isn't enough, the
+      sale is smaller or lost.
+    - When stock falls to the reorder level, a purchase order goes to the
+      supplier, which delivers after its lead time (sometimes late).
+    - Every sale gets an invoice. Customers pay according to their habits:
+      "cash", "prompt", "slow" or "chronic" (late, partial, sometimes never).
+    - Deliveries to rain-affected routes are late more often in rainy season.
+    - Expenses follow business rhythms: payroll on the 25th, rent on the 1st,
+      fuel weekly based on deliveries, a fuel-price rise in the last month.
+    - Suppliers get paid on their terms.
+
+  So the stories you see EMERGE from rules. Nobody wrote "fertiliser is out
+  of stock". It's out of stock because demand peaked and the supplier was late.
+
+  reference_data.py   the fictional company, products, customers, suppliers
+  loader.py           writes the simulated rows into the database
+  __main__.py         the "python -m app.seed" command
+
+  The simulation is DETERMINISTIC: the same anchor date and seed number always
+  produce identical data. That makes bugs reproducible.
+
+  > Try it: exercise 11 (generate a different business history).
+
+
+################################################################################
+  7. DATA IMPORTS - THE PIPELINE IN ACTION  (Data Imports page)
+################################################################################
+
+  This is where YOUR files enter the system. Follow one upload:
+
+  1 UPLOAD     data_processing/readers.py
+               Reads CSV or Excel, works out the encoding and separator.
+               Refuses broken files with a clear reason (duplicate column
+               names, values beyond the last column...). Keeps the original
+               file and a fingerprint (SHA-256) to spot re-uploads.
+  2 PREVIEW    data_processing/inference.py guesses each column's type
+               (date / number / text) to help you map it.
+  3 VALIDATE   (file structure: happens during upload)
+  4 MAP        data_processing/targets.py describes what each record type
+               needs ("an expense needs a date, category, description and
+               amount"). LedgerLens suggests which column is which.
+               data_processing/validation.py checks EVERY cell.
+               coerce_value() either returns the exact value to store
+               ("K 1,234.50" -> 1234.50) or explains the problem.
+  5 CONFIRM    services/import_processing.py -> plan_rows()
+               A DRY RUN: "4 new, 1 duplicate, 2 rows with errors".
+               Nothing is written yet.
+  6 PROCESS    services/imports.py -> process_import()
+               Re-plans and writes everything in ONE database transaction:
+               either every row is saved, or none are. The import is locked
+               while this happens, so it can't be processed twice.
+  7 REVIEW     A per-row record of what happened, kept as an audit trail.
+
+  Safety rules worth remembering:
+    - Duplicates are skipped unless you choose otherwise.
+    - An empty cell never erases existing data.
+    - Importing only part of a file requires you to tick a box.
+
+  > Try it: exercises 6 and 7.
+
+
+################################################################################
+  8. SIGN-IN AND SECURITY
+################################################################################
+
+  PASSWORDS (backend/app/core/security.py)
+    We never store your password. We store a HASH: a one-way scramble made
+    with "scrypt", which is deliberately slow and memory-hungry, so guessing
+    billions of passwords would take forever. Each user also gets a random
+    "salt", so two users with the same password have different hashes.
+    Signing in = hash what you typed and compare.
+
+  SESSIONS (backend/app/services/auth.py)
+    Signing in creates a random token (like a cinema ticket). The database
+    stores only a HASH of the ticket. Your browser holds the ticket in a
+    cookie. Signing out marks the ticket as cancelled in the database, so it
+    can never be used again.
+
+  THE COOKIE (frontend/lib/session.ts)
+    httpOnly      JavaScript in the page can't read it, so malicious scripts
+                  can't steal it.
+    SameSite=Lax  other websites can't make your browser submit forms to
+                  LedgerLens as you (an attack called CSRF).
+
+  WHO MAY DO WHAT (backend/app/api/deps.py)
+    Owner                 everything, including business settings
+    Manager / Analyst     everything except settings; can import data
+    Viewer                read-only
+    And everyone sees ONLY their own business. Asking for another business
+    gives "not found", the same as if it didn't exist, so attackers learn
+    nothing.
+
+  OTHER PROTECTIONS
+    - 5 wrong passwords for one email -> locked for 15 minutes.
+    - The error message is the same for a wrong email and a wrong password,
+      so nobody can find out which emails have accounts.
+    - Uploads have size and row limits; Excel files are read with protection
+      against malicious XML.
+    - CSV reports neutralise spreadsheet formulas hidden in imported text.
+
+  > Try it: exercises 5 and 8.
+
+
+################################################################################
+  9. THE FRONTEND  (frontend/)
+################################################################################
+
+  Built with Next.js (a framework on top of React) and TypeScript (JavaScript
+  with types, so many mistakes are caught before running).
+
+  app/                   One folder per page = one URL.
+                           app/(app)/page.tsx            ->  /
+                           app/(app)/finance/page.tsx    ->  /finance
+                           app/(app)/customers/[customerId]/page.tsx
+                                         -> /customers/<any id>
+                           app/login/page.tsx            ->  /login
+                         app/(app)/layout.tsx wraps every signed-in page with
+                         the sidebar and header, and fetches who you are.
+
+  SERVER vs CLIENT COMPONENTS
+    Server components run on the Next.js server: they fetch data and send
+    finished HTML. Most of the pages work this way.
+    Client components (files starting with "use client") run in your browser
+    for interactivity: charts, menus, the import wizard, filters.
+
+  STATE IN THE URL
+    Choose "Last 90 days" and the URL becomes /?period=90d. The page re-renders
+    on the server with the new period. You can bookmark or share any view.
+
+  components/ui/         Buttons, cards, menus, tables: reusable building
+                         blocks in the "shadcn/ui" style.
+  components/layout/     Sidebar, header, user menu, date-range selector.
+  components/charts/     Shared chart pieces (Recharts library).
+  features/<area>/       The pieces that belong to one page or feature.
+  lib/format.ts          "5250059.16" -> "K 5,250,059". Formatting lives in
+                         one place, so it is consistent everywhere.
+  lib/api/               Talking to the backend (server-side and browser-side).
+  types/api.ts           TypeScript descriptions of every API response.
+
+  LOADING AND ERRORS
+    Each dashboard panel loads separately (React "Suspense"). If one fails, it
+    shows its own error and the rest of the page still works.
+
+  DESIGN
+    Colours and spacing are "design tokens" in app/globals.css, so the whole
+    look can change in one place. Chart colours were checked for colour-
+    blindness, and every chart has a "View data table" alternative.
+
+
+################################################################################
+  10. TESTS - HOW WE KNOW IT WORKS
+################################################################################
+
+  A test is code that checks other code. When you change something and the
+  tests still pass, you know you didn't break what they cover.
+
+  backend/tests/unit/          fast, no database: the maths, file parsing,
+                               validation, passwords, the simulation's rules
+  backend/tests/integration/   real HTTP requests against a real (test)
+                               database
+
+  The cleverest tests (tests/integration/test_dashboard_metrics.py) build a
+  TINY business by hand: 3 products, a few sales, a few invoices. The answers
+  were worked out on paper (revenue 470, net profit 50, receivables 810) and
+  written in the test's docstring. The test checks the API returns EXACTLY
+  those numbers. If a calculation is ever wrong, it fails.
+
+  frontend/tests/              formatting, URL handling, safe redirects
+
+  GitHub re-runs everything automatically on every push
+  (.github/workflows/ci.yml, "Actions" tab on GitHub).
+
+  > Try it: exercise 9 (break something on purpose and watch a test catch it).
+
+
+################################################################################
+  11. HANDS-ON LAB
+################################################################################
+
+  Do these in order. Each says what you should see.
+
+  ------------------------------------------------------------------------------
+  EXERCISE 1 - The health check
+  ------------------------------------------------------------------------------
+    Open http://localhost:8000/api/v1/health
+    Expect: "status":"ok", "database":{"status":"ok", ...,
+            "migration_revision":"0004"}
+    Learn:  "0004" is the latest migration applied to YOUR database.
+
+  ------------------------------------------------------------------------------
+  EXERCISE 2 - Use the API yourself (Swagger)
+  ------------------------------------------------------------------------------
+    1. Open http://localhost:8000/docs  (generated automatically from the code)
+    2. Find POST /api/v1/auth/login -> "Try it out". Use the body:
+         {"email": "natasha.banda@kafuevalley.example",
+          "password": "ledgerlens-demo"}
+       Click Execute. Copy the "token" value from the response.
+    3. Click the green "Authorize" button (top right), paste the token, click
+       Authorize, then Close.
+    4. GET /api/v1/businesses -> Execute. Copy the "id".
+    5. GET /api/v1/businesses/{business_id}/dashboard/kpis -> paste the id ->
+       Execute.
+    Expect: the same six KPI numbers as the Overview (with period 30d), as raw
+            JSON. Money appears as text like "5250059.16".
+    Learn:  the website is just one "client" of this API. A mobile app or a
+            spreadsheet could use the same API.
+    Extra:  call the same URL WITHOUT authorizing (open /docs in a private
+            window). Expect: 401 "Sign in to continue."
+
+  ------------------------------------------------------------------------------
+  EXERCISE 3 - Watch a request happen
+  ------------------------------------------------------------------------------
+    1. Put the backend window and the browser side by side.
+    2. In the browser, change the period to "Last 90 days".
+    Expect: a burst of lines in the backend window, such as
+       [app.request] GET /api/v1/businesses/.../dashboard/kpis -> 200 (25.3 ms)
+       One line per panel: kpis, revenue-trend, expenses, top-products, ...
+    Learn:  each panel asks its own question, in parallel. The number in
+            brackets is how long the backend took.
+
+  ------------------------------------------------------------------------------
+  EXERCISE 4 - Look inside the database with SQL
+  ------------------------------------------------------------------------------
+    Open a PostgreSQL prompt inside the Docker container:
+
+      docker exec -it ledgerlens-db psql -U ledgerlens -d ledgerlens
+
+    (Type \q and Enter to leave.) Then try these, one at a time:
+
+      \dt
+         -- lists all tables
+
+      SELECT COUNT(*) FROM sales;
+         -- thousands of orders
+
+      SELECT name, customer_type, city FROM customers LIMIT 5;
+
+      SELECT SUM(total_amount) FROM sales
+      WHERE status = 'completed'
+        AND sale_date BETWEEN CURRENT_DATE - 29 AND CURRENT_DATE;
+         -- compare with "Total Revenue" on the Overview (Last 30 days).
+         -- They match. (Between 22:00 and midnight they can differ by a day:
+         -- the database uses UTC, LedgerLens uses Lusaka time, UTC+2.)
+
+      SELECT email, role, LEFT(password_hash, 30) FROM users;
+         -- passwords are stored only as scrypt hashes
+
+      SELECT LEFT(token_hash, 16), expires_at, revoked_at
+      FROM user_sessions ORDER BY created_at DESC LIMIT 3;
+         -- your sign-ins. Sign out in the browser, run this again:
+         -- the newest row now has a revoked_at time.
+
+    Learn: the dashboard is just questions asked of these tables.
+
+  ------------------------------------------------------------------------------
+  EXERCISE 5 - Look at your session cookie
+  ------------------------------------------------------------------------------
+    In Chrome/Edge on http://localhost:3000 press F12 -> Application ->
+    Cookies -> http://localhost:3000.
+    Expect: ll_session, with HttpOnly ticked and SameSite "Lax".
+    Then:   open the Console tab and type   document.cookie   + Enter.
+    Expect: ll_session is NOT listed. HttpOnly hides it from JavaScript.
+
+  ------------------------------------------------------------------------------
+  EXERCISE 6 - Import a broken file, then a good one
+  ------------------------------------------------------------------------------
+    Data Imports -> upload backend\tests\fixtures\expenses_invalid.csv ->
+    "Validate all rows".
+    Expect: 8 problems, each on its spreadsheet row (impossible date 31/11,
+            unknown category "Fuel", negative amount, ...). Open the file in
+            Excel/Notepad and compare the row numbers.
+    Then:   New import -> expenses_valid.csv -> Validate -> Confirm shows the
+            plan -> Import. Go to the Overview: "Total Expenses" went up.
+            (The file's expenses are dated November 2026. If that is outside
+            "Last 30 days" when you try this, choose "Last 90 days" or
+            "Last 12 months".)
+    Then:   upload expenses_valid.csv AGAIN.
+    Expect: a "this exact file was uploaded before" warning, and every row
+            planned as a duplicate. "Import 0 records" is disabled.
+
+  ------------------------------------------------------------------------------
+  EXERCISE 7 - Find your imported data in the database
+  ------------------------------------------------------------------------------
+    In psql (exercise 4):
+      SELECT expense_date, category, description, amount
+      FROM expenses WHERE data_import_id IS NOT NULL;
+    Expect: exactly the rows you imported. "data_import_id" records WHICH
+            import created them ("lineage").
+
+  ------------------------------------------------------------------------------
+  EXERCISE 8 - Roles in action
+  ------------------------------------------------------------------------------
+    Sign out. Sign in as mwila.tembo@kafuevalley.example (Viewer).
+    Go to Data Imports.
+    Expect: a "read-only" notice and no upload box. In Settings the business
+            profile is read-only (changing your own password still works).
+    Then:   try the forbidden action anyway through Swagger (exercise 2, but
+            sign in as the viewer): POST .../imports with a file.
+    Expect: 403 "Your role does not allow this action." The page hiding the
+            button is a convenience. The real protection is in the API.
+
+  ------------------------------------------------------------------------------
+  EXERCISE 9 - Break something on purpose (and watch a test catch it)
+  ------------------------------------------------------------------------------
+    1. Open backend\app\domain\metrics.py and find (around line 36):
+           change = (current_d - previous_d) / abs(previous_d) * 100
+    2. Delete "abs(" and the matching ")" so it reads:
+           change = (current_d - previous_d) / previous_d * 100
+       Save.
+    3. Run the maths tests (no database needed):
+           cd backend
+           .venv\Scripts\pytest tests\unit\test_metrics.py
+    Expect: failures for the negative-number cases (going from a loss of
+            -100 to -50 is an IMPROVEMENT of +50%, but without abs() the
+            formula says -50%).
+    4. Put abs( ... ) back, save, run the tests again: all pass.
+    Learn:  this is exactly why the tests exist. Also notice the backend
+            window restarted when you saved ("--reload").
+
+  ------------------------------------------------------------------------------
+  EXERCISE 10 - Run all the tests
+  ------------------------------------------------------------------------------
+      cd backend
+      .venv\Scripts\pytest
+    Expect: "190 passed". If many say "skipped", the test database isn't
+            reachable: check backend\.env uses port 5433 in TEST_DATABASE_URL.
+      cd ..\frontend
+      npm test
+    Expect: "15 passed".
+
+  ------------------------------------------------------------------------------
+  EXERCISE 11 - Generate a different history
+  ------------------------------------------------------------------------------
+      cd backend
+      .venv\Scripts\python -m app.seed --random-seed 7
+    Refresh the browser (you'll be signed out, because the seed resets users).
+    Expect: different customers order different amounts. Numbers change; the
+            seasonal patterns stay.
+    Then:   .venv\Scripts\python -m app.seed      (back to the normal data)
+    Learn:  same rules + different random seed = a different, but equally
+            consistent, business.
+
+  ------------------------------------------------------------------------------
+  EXERCISE 12 - Trace one number yourself
+  ------------------------------------------------------------------------------
+    Pick "Average days to pay" on the Customers page. Using section 3 as a
+    map, find:
+      - the page file           (hint: frontend/app/(app)/customers/page.tsx)
+      - the API endpoint        (hint: backend/app/api/v1/sections.py)
+      - the service function    (hint: average_days_to_pay in
+                                 backend/app/services/analytics/customers.py)
+      - its definition          (docs/metrics.md -> "Customers")
+    If you can follow it, you understand the architecture.
+
+
+################################################################################
+  12. GLOSSARY
+################################################################################
+
+  API             Application Programming Interface: a set of URLs a program
+                  can call to ask for data or make changes.
+  Endpoint        One URL of the API, e.g. GET /api/v1/health.
+  GET / POST      HTTP "verbs": GET reads, POST creates or acts, PATCH
+                  updates, DELETE removes.
+  Status code     200 OK, 201 created, 204 done/no content, 401 not signed in,
+                  403 not allowed, 404 not found, 409 conflict,
+                  422 invalid input, 429 too many attempts, 503 unavailable.
+  JSON            The text format the API speaks: {"name": "value"}.
+  Backend         The server-side program that does the work (FastAPI).
+  Frontend        What the user sees and touches (Next.js / React).
+  Database        Organised long-term storage (PostgreSQL).
+  SQL             The language for asking databases questions.
+  Table / row /   A table is like a sheet; a row is one record; a column is
+  column          one field.
+  Primary key     The unique ID of a row (a UUID here).
+  Foreign key     A column pointing to a row in another table.
+  Index           A lookup structure that makes searches fast (like a book's
+                  index).
+  Transaction     A group of database changes that succeed or fail together.
+  Migration       A script that changes the database structure safely.
+  ORM             Lets code work with Python objects instead of raw SQL
+                  (SQLAlchemy).
+  Schema          (Pydantic) the required shape of data going in and out.
+  Docker /        A packaged, isolated environment that runs software the same
+  container       way on every computer.
+  Environment     Settings kept outside the code, e.g. backend/.env
+  variables       (database address). Secrets never go in Git.
+  Hash            A one-way scramble of data. Same input, same output; it
+                  can't be reversed.
+  Session/token   Proof that you signed in, carried by the browser.
+  Cookie          Small data the browser stores and sends with every request.
+  Component       A reusable piece of a React page (a card, a chart).
+  Server/client   Where a React component runs: the server (data, HTML) or the
+  component       browser (interactivity).
+  Seed            Loading sample data into a database.
+  Deterministic   Same input, same output, every time.
+  Test / unit /   Code that checks code. Unit tests check small pure pieces;
+  integration     integration tests check pieces working together.
+  CI              Continuous Integration: automatic checks on every push.
+  Git / commit /  Version control: a commit is a saved snapshot; pushing sends
+  push            snapshots to GitHub.
+
+
+################################################################################
+  13. WHAT TO LEARN NEXT
+################################################################################
+
+  SUGGESTED ORDER (one topic per week works well)
+    1. SQL basics: SELECT, WHERE, GROUP BY, JOIN. Practise in psql
+       (exercise 4) on this data.
+    2. Python basics, then read backend/app/domain/metrics.py and its test
+       backend/tests/unit/test_metrics.py side by side.
+    3. HTTP and REST APIs: experiment in /docs (exercise 2).
+    4. FastAPI tutorial: https://fastapi.tiangolo.com/tutorial/
+    5. React basics, then the Next.js "Learn" course: https://nextjs.org/learn
+    6. Git basics: clone, commit, push, pull.
+
+  FEATURES TO TRY BUILDING YOURSELF (small to larger)
+    a) Change a label. Rename "Total Orders" to "Completed Orders" in
+       backend/app/services/analytics/dashboard.py (search for "Total Orders").
+       Save, refresh. (Easy: one line.)
+    b) Add an alert. In build_alerts() (same file), add an alert when any
+       customer is over their credit limit. Hint: the customers page already
+       calculates credit_used_pct.
+    c) Add a "Payment methods" breakdown to the Sales page: how much was paid
+       by cash, mobile money, bank transfer, cheque in the period. You need a
+       query in services/analytics/sales.py (GROUP BY payments.method), a
+       field in schemas/sections.py, and a BreakdownCard on the page. Write a
+       test first, like the ones in tests/integration/test_sections.py.
+    d) Add a new import type, e.g. suppliers: a TargetSpec in
+       data_processing/targets.py, a writer in services/import_processing.py,
+       and tests.
+    e) Bigger: an "AI insights" panel that sends this month's computed numbers
+       to an AI model and shows a plain-language summary (needs an API key).
+
+  When you change code:
+    - Run the tests (exercise 10) before and after.
+    - Commit small steps with clear messages.
+    - Read PROJECT_STATUS.md for known limitations and the decisions log.
+
+================================================================================
+  Map of the documents
+================================================================================
+  START_HERE.txt        install, start, demo accounts, troubleshooting
+  LEARNING_GUIDE.txt    this file
+  README.md             project overview (for GitHub visitors)
+  PROJECT_STATUS.md     what's done, decisions, known issues, next steps
+  docs/architecture.md  technical architecture
+  docs/database.md      tables, rules, migrations
+  docs/metrics.md       exact definition of every number
+  docs/imports.md       import rules and safety guarantees
+================================================================================

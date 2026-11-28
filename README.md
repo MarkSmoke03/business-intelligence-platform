@@ -74,6 +74,7 @@ push (`.github/workflows/ci.yml`).
 ## Documentation
 
 - [`START_HERE.txt`](START_HERE.txt) — how to run it, and how it works ("the brain")
+- [`LEARNING_GUIDE.txt`](LEARNING_GUIDE.txt) — a guided tour of the concepts and code, with hands-on exercises
 - [`docs/architecture.md`](docs/architecture.md) — layers, data flow, authentication, testing
 - [`docs/database.md`](docs/database.md) — entities, constraints, deletion policies, migrations
 - [`docs/metrics.md`](docs/metrics.md) — exact definition of every metric
