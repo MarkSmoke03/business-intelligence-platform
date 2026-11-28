@@ -70,9 +70,19 @@ def transactions(
     today: Today,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=50)] = 10,
+    status: Annotated[s.TransactionStatus | None, Query(description="Payment status")] = None,
+    q: Annotated[str | None, Query(max_length=100, description="Sale number or customer")] = None,
 ) -> s.TransactionsOut:
     return svc.build_transactions(
-        session, business.id, period.period, period.preset, today, page, page_size
+        session,
+        business.id,
+        period.period,
+        period.preset,
+        today,
+        page,
+        page_size,
+        status=status,
+        search=q,
     )
 
 

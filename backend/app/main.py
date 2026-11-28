@@ -12,7 +12,7 @@ from collections.abc import Awaitable, Callable
 from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import auth, businesses, dashboard, health, imports
+from app.api.v1 import auth, businesses, dashboard, health, imports, sections
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
@@ -71,6 +71,7 @@ api_v1.include_router(auth.router)
 api_v1.include_router(businesses.router)
 api_v1.include_router(dashboard.router)
 api_v1.include_router(imports.router)
+api_v1.include_router(sections.router)
 app.include_router(api_v1)
 
 

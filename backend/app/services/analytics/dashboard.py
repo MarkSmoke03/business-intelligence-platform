@@ -479,8 +479,20 @@ def build_transactions(
     today: date,
     page: int,
     page_size: int,
+    *,
+    status: str | None = None,
+    search: str | None = None,
 ) -> s.TransactionsOut:
-    total, rows = q.transaction_page(session, business_id, period.current, today, page, page_size)
+    total, rows = q.transaction_page(
+        session,
+        business_id,
+        period.current,
+        today,
+        page,
+        page_size,
+        status_filter=status,
+        search=search,
+    )
     summaries = q.sale_item_summaries(session, [row.id for row in rows])
     items = []
     for row in rows:

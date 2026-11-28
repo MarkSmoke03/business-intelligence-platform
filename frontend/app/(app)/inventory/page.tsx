@@ -1,24 +1,23 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
-import { PlannedPage } from "@/components/planned-page";
+import { PanelSkeleton } from "@/features/dashboard/components/revenue-panel";
+import { InventorySections } from "@/features/inventory/inventory-sections";
+import { parsePeriod } from "@/lib/period";
+import { getWorkspace } from "@/lib/workspace";
 
 export const metadata: Metadata = { title: "Inventory" };
 
-export default function InventoryPage() {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export default async function InventoryPage({ searchParams }: { searchParams: SearchParams }) {
+  const raw = await searchParams;
+  const { business } = await getWorkspace();
   return (
-    <PlannedPage
-      title="Inventory"
-      phase="Phase 5"
-      summary="Product-level stock positions, movement history and reorder planning."
-      planned={[
-        "Stock on hand and value for every SKU",
-        "Movement history per product (received vs sold)",
-        "Open and overdue purchase orders by supplier",
-        "Days of cover and reorder suggestions",
-        "Slow-moving and dead stock",
-        "Supplier lead-time performance",
-      ]}
-      availableNow={{ label: "Inventory health", href: "/" }}
-    />
+    <div className="mx-auto flex max-w-[1400px] flex-col gap-6">
+      <Suspense fallback={<PanelSkeleton title="Inventory" height="h-96" />}>
+        <InventorySections businessId={business.id} period={parsePeriod(raw.period, "30d")} />
+      </Suspense>
+    </div>
   );
 }

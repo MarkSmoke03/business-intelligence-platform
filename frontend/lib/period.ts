@@ -10,9 +10,9 @@ export const PERIOD_PRESETS: { value: PeriodPreset; label: string; comparison: s
 
 export const DEFAULT_PERIOD: PeriodPreset = "30d";
 
-export function parsePeriod(value: string | string[] | undefined): PeriodPreset {
+export function parsePeriod(value: string | string[] | undefined, fallback: PeriodPreset = DEFAULT_PERIOD): PeriodPreset {
   const match = PERIOD_PRESETS.find((p) => p.value === value);
-  return match?.value ?? DEFAULT_PERIOD;
+  return match?.value ?? fallback;
 }
 
 export function parseGranularity(value: string | string[] | undefined): Granularity | undefined {

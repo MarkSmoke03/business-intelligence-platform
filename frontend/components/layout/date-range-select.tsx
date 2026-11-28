@@ -3,7 +3,7 @@
 import { CalendarDays, ChevronDown } from "lucide-react";
 import { usePathname } from "next/navigation";
 
-import { PERIOD_AWARE_ROUTES } from "@/components/layout/nav-config";
+import { PERIOD_DEFAULTS } from "@/components/layout/nav-config";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,9 +19,10 @@ import { cn } from "@/lib/utils";
 export function DateRangeSelect() {
   const pathname = usePathname();
   const { update, pending, searchParams } = useSearchParamUpdater();
-  if (!PERIOD_AWARE_ROUTES.has(pathname)) return null;
+  const fallback = PERIOD_DEFAULTS[pathname];
+  if (!fallback) return null;
 
-  const current = parsePeriod(searchParams.get("period") ?? undefined);
+  const current = parsePeriod(searchParams.get("period") ?? undefined, fallback);
   const label = PERIOD_PRESETS.find((p) => p.value === current)?.label;
 
   return (

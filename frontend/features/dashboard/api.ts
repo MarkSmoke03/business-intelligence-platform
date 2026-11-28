@@ -10,12 +10,14 @@ import type {
   ReceivablesResponse,
   RevenueTrendResponse,
   TopProductsResponse,
+  TransactionStatus,
   TransactionsResponse,
 } from "@/types/api";
 
 const base = (businessId: string) => `/businesses/${businessId}/dashboard`;
 
 export type DashboardParams = { businessId: string; period: PeriodPreset };
+export type TransactionFilterValues = { status?: TransactionStatus; q?: string };
 
 export const dashboardApi = {
   kpis: ({ businessId, period }: DashboardParams) =>
@@ -30,6 +32,17 @@ export const dashboardApi = {
     apiGet<ReceivablesResponse>(`${base(businessId)}/receivables`, { period }),
   inventory: ({ businessId, period }: DashboardParams) =>
     apiGet<InventoryHealthResponse>(`${base(businessId)}/inventory`, { period }),
-  transactions: ({ businessId, period }: DashboardParams, page: number, pageSize = 10) =>
-    apiGet<TransactionsResponse>(`${base(businessId)}/transactions`, { period, page, page_size: pageSize }),
+  transactions: (
+    { businessId, period }: DashboardParams,
+    page: number,
+    pageSize = 10,
+    filters: TransactionFilterValues = {},
+  ) =>
+    apiGet<TransactionsResponse>(`${base(businessId)}/transactions`, {
+      period,
+      page,
+      page_size: pageSize,
+      status: filters.status,
+      q: filters.q,
+    }),
 };

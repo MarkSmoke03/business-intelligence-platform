@@ -10,6 +10,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import type { PeriodPreset } from "@/types/api";
+
 export type NavItem = {
   href: string;
   label: string;
@@ -52,5 +54,14 @@ export function navItemFor(pathname: string): NavItem | undefined {
   return ALL_NAV_ITEMS.find((item) => item.href !== "/" && pathname.startsWith(item.href));
 }
 
-/** Routes whose content depends on the reporting period selector. */
-export const PERIOD_AWARE_ROUTES = new Set(["/"]);
+/**
+ * Routes whose content depends on the reporting period selector, with each page's default
+ * period (finance reads best over a year, customers over a quarter).
+ */
+export const PERIOD_DEFAULTS: Record<string, PeriodPreset> = {
+  "/": "30d",
+  "/sales": "30d",
+  "/finance": "12m",
+  "/inventory": "30d",
+  "/customers": "90d",
+};

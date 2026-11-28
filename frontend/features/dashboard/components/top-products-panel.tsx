@@ -8,12 +8,20 @@ import { StockStatusBadge } from "@/features/dashboard/components/status-badges"
 import { formatCompactCurrency, formatCurrency, formatInteger, formatPercent, toNumber } from "@/lib/format";
 import { settle } from "@/lib/settle";
 
-export async function TopProductsPanel({ params }: { params: DashboardParams }) {
-  const result = await settle(dashboardApi.topProducts(params));
+export async function TopProductsPanel({
+  params,
+  limit = 8,
+  title = "Top products",
+}: {
+  params: DashboardParams;
+  limit?: number;
+  title?: string;
+}) {
+  const result = await settle(dashboardApi.topProducts(params, limit));
   if (!result.ok) {
     return (
       <Card className="h-full">
-        <CardHeader title="Top products" />
+        <CardHeader title={title} />
         <ErrorState message={result.error.message} />
       </Card>
     );
@@ -24,7 +32,7 @@ export async function TopProductsPanel({ params }: { params: DashboardParams }) 
   return (
     <Card className="h-full">
       <CardHeader
-        title="Top products"
+        title={title}
         description={`By revenue · ${formatCompactCurrency(total_revenue)} total across all products`}
       />
       {products.length === 0 ? (

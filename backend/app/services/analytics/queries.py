@@ -9,7 +9,7 @@ import uuid
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import ColumnElement, Select, and_, case, func, select
+from sqlalchemy import ColumnElement, Select, and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.domain.periods import DateRange
@@ -301,13 +301,14 @@ def transaction_page(
     today: date,
     page: int,
     page_size: int,
+    *,
+    status_filter: str | None = None,
+    search: str | None = None,
 ) -> tuple[int, list]:
-    """Sales in the range, newest first, with payment status derived as of `today`."""
-    base_filter = and_(
-        Sale.business_id == business_id, Sale.sale_date.between(span.start, span.end)
-    )
-    total = session.execute(select(func.count(Sale.id)).where(base_filter)).scalar_one()
+    """Sales in the range, newest first, with payment status derived as of `today`.
 
+    Optional filters: a derived payment status, and a case-insensitive search on the sale
+    number or customer name."""
     paid = _payments_up_to(today).subquery()
     amount_paid = func.coalesce(paid.c.paid, ZERO)
     status = case(
@@ -317,20 +318,35 @@ def transaction_page(
         (Invoice.due_date < today, "overdue"),
         else_="unpaid",
     )
-    rows = session.execute(
-        select(
-            Sale.id,
-            Sale.sale_number,
-            Sale.sale_date,
-            Customer.name,
-            Sale.total_amount,
-            amount_paid.label("amount_paid"),
-            status.label("status"),
+    filters = [Sale.business_id == business_id, Sale.sale_date.between(span.start, span.end)]
+    if status_filter:
+        filters.append(status == status_filter)
+    if search:
+        pattern = f"%{search.strip()}%"
+        filters.append(or_(Sale.sale_number.ilike(pattern), Customer.name.ilike(pattern)))
+    base_filter = and_(*filters)
+
+    def joined(stmt: Select) -> Select:
+        return (
+            stmt.join(Customer, Customer.id == Sale.customer_id)
+            .outerjoin(Invoice, Invoice.sale_id == Sale.id)
+            .outerjoin(paid, paid.c.invoice_id == Invoice.id)
+            .where(base_filter)
         )
-        .join(Customer, Customer.id == Sale.customer_id)
-        .outerjoin(Invoice, Invoice.sale_id == Sale.id)
-        .outerjoin(paid, paid.c.invoice_id == Invoice.id)
-        .where(base_filter)
+
+    total = session.execute(joined(select(func.count(Sale.id)).select_from(Sale))).scalar_one()
+    rows = session.execute(
+        joined(
+            select(
+                Sale.id,
+                Sale.sale_number,
+                Sale.sale_date,
+                Customer.name,
+                Sale.total_amount,
+                amount_paid.label("amount_paid"),
+                status.label("status"),
+            )
+        )
         .order_by(Sale.sale_date.desc(), Sale.sale_number.desc())
         .limit(page_size)
         .offset((page - 1) * page_size)

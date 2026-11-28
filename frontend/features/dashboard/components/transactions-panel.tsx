@@ -5,24 +5,35 @@ import { EmptyState, ErrorState } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { dashboardApi, type DashboardParams } from "@/features/dashboard/api";
+import type { ReactNode } from "react";
+
+import { dashboardApi, type DashboardParams, type TransactionFilterValues } from "@/features/dashboard/api";
 import { TransactionStatusBadge } from "@/features/dashboard/components/status-badges";
 import { formatCurrency, formatDateNumeric, formatInteger } from "@/lib/format";
 import { settle } from "@/lib/settle";
 import { cn } from "@/lib/utils";
 
-type Props = { params: DashboardParams; page: number; query: Record<string, string> };
+type Props = {
+  params: DashboardParams;
+  page: number;
+  query: Record<string, string>;
+  basePath?: string;
+  filters?: TransactionFilterValues;
+  pageSize?: number;
+  /** Rendered in the card header, e.g. search and status filters. */
+  toolbar?: ReactNode;
+};
 
-function pageHref(query: Record<string, string>, page: number): string {
+function pageHref(basePath: string, query: Record<string, string>, page: number): string {
   const params = new URLSearchParams(query);
   if (page <= 1) params.delete("page");
   else params.set("page", String(page));
   const qs = params.toString();
-  return qs ? `/?${qs}#transactions` : "/#transactions";
+  return qs ? `${basePath}?${qs}#transactions` : `${basePath}#transactions`;
 }
 
-export async function TransactionsPanel({ params, page, query }: Props) {
-  const result = await settle(dashboardApi.transactions(params, page));
+export async function TransactionsPanel({ params, page, query, basePath = "/", filters, pageSize = 10, toolbar }: Props) {
+  const result = await settle(dashboardApi.transactions(params, page, pageSize, filters));
   if (!result.ok) {
     return (
       <Card id="transactions">
@@ -37,9 +48,13 @@ export async function TransactionsPanel({ params, page, query }: Props) {
 
   return (
     <Card id="transactions" className="scroll-mt-20">
-      <CardHeader title="Recent transactions" description="Sales in the selected period, newest first · payment status as of today" />
+      <CardHeader
+        title={toolbar ? "Transactions" : "Recent transactions"}
+        description="Sales in the selected period, newest first · payment status as of today"
+        action={toolbar}
+      />
       {items.length === 0 ? (
-        <EmptyState title="No transactions in this period" />
+        <EmptyState title={filters?.q || filters?.status ? "No transactions match these filters" : "No transactions in this period"} />
       ) : (
         <>
           <div className="mt-3">
@@ -85,7 +100,7 @@ export async function TransactionsPanel({ params, page, query }: Props) {
               </span>
               {meta.page > 1 ? (
                 <Button asChild size="icon-sm" aria-label="Previous page">
-                  <Link href={pageHref(query, meta.page - 1)} scroll={false}>
+                  <Link href={pageHref(basePath, query, meta.page - 1)} scroll={false}>
                     <ChevronLeft />
                   </Link>
                 </Button>
@@ -96,7 +111,7 @@ export async function TransactionsPanel({ params, page, query }: Props) {
               )}
               {meta.page < meta.total_pages ? (
                 <Button asChild size="icon-sm" aria-label="Next page">
-                  <Link href={pageHref(query, meta.page + 1)} scroll={false}>
+                  <Link href={pageHref(basePath, query, meta.page + 1)} scroll={false}>
                     <ChevronRight />
                   </Link>
                 </Button>
