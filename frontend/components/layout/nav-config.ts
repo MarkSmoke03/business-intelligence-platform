@@ -64,4 +64,5 @@ export const PERIOD_DEFAULTS: Record<string, PeriodPreset> = {
   "/finance": "12m",
   "/inventory": "30d",
   "/customers": "90d",
+  "/reports": "30d",
 };

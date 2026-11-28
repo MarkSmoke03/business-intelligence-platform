@@ -58,6 +58,41 @@ money twice. The **Procurement** expense category therefore holds procurement *o
 - Buckets shorter than a full week/month (period edges) are flagged `is_partial` and marked
   with `*` in the chart.
 
+## Sales page
+
+- **Breakdowns** (category, customer type, province): completed-sales revenue in the period
+  vs the previous period; share = part ÷ total revenue.
+- **Delivery performance** covers deliveries *scheduled* in the period. A delivery is
+  *on time* if delivered on or before its scheduled date, *late* if delivered after it,
+  *delayed* if the date has passed without delivery, *pending* if not yet due.
+  On-time rate = on time ÷ (on time + late + delayed + failed).
+
+## Finance page
+
+- **Profit and loss** by calendar month, using the definitions above.
+- **Cash flow** uses actual money movements: *in* = customer payments by payment date;
+  *out* = supplier payments by `purchase_orders.paid_date` + operating expenses by expense date
+  (expenses are assumed to be paid when incurred).
+- **DSO** (days sales outstanding) = receivables at period end ÷ revenue of the 90 days ending
+  then × 90. "How many days of sales are still unpaid."
+- **Payables** at period end: purchase orders received but not yet paid. *Overdue* when the
+  supplier's payment terms (days after receipt) have passed. *Committed* = ordered, not yet
+  received.
+
+## Inventory page
+
+- **Days of cover** = on hand ÷ average daily units sold in the last 30 days.
+- **Slow-moving**: in stock and either no sales in 30 days or more than 90 days of cover.
+- **Supplier on-time rate**: orders received on or before their expected date ÷ orders received
+  in the period.
+
+## Customers
+
+- **Average days to pay** = amount-weighted mean of (payment date − invoice issue date) over
+  payments received in the last 365 days. Weighting stops one small slow invoice from
+  dominating.
+- **Credit used** = outstanding balance ÷ credit limit (over 100% = over the limit).
+
 ## Transaction status
 
 Derived at request time from invoices and payments (never stored, so it cannot drift):

@@ -101,6 +101,9 @@ def make_client(
         app.dependency_overrides[business_today] = lambda: today
     if as_owner:
         app.dependency_overrides[get_current_user] = _first_owner
+    else:
+        # Overrides live on the shared app: undo one left by an earlier client in this test.
+        app.dependency_overrides.pop(get_current_user, None)
     return TestClient(app)
 
 

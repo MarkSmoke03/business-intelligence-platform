@@ -18,7 +18,7 @@ analysis → visualisation → insights*. Where each stage lives today:
 | Validation | `data_processing/validation.py` driven by declarative `targets.py` | ✅ |
 | Transformation & storage | `services/import_processing.py` — dry-run plan, duplicate handling, one-transaction write | ✅ expenses, customers, products |
 | Analysis | `services/analytics/queries.py` (SQL aggregates) + `domain/` (pure maths) | ✅ |
-| Visualisation | `frontend/features/dashboard` | ✅ Overview |
+| Visualisation | `frontend/features/*` | ✅ Overview, Sales, Finance, Inventory, Customers, Reports |
 | Insights | KPI context lines and alerts generated from data | ✅ rule-based; AI later |
 
 ## Backend layers
@@ -50,7 +50,8 @@ trace and returned as a generic `500` (no internals leaked). Every response carr
 
 | Folder | Contents |
 |---|---|
-| `app/` | Routes. `(app)/layout.tsx` is the shell (sidebar, header) and loads the workspace. |
+| `app/` | Routes. `(app)/layout.tsx` is the shell (sidebar, header) and loads the signed-in user; `login/` is the sign-in page. |
+| `proxy.ts` | Redirects visitors without a session cookie to `/login`. |
 | `components/ui/` | shadcn-style primitives (Radix + Tailwind), owned source code |
 | `components/layout/`, `components/charts/` | Shell pieces; shared chart legend/tooltip/table view |
 | `features/<feature>/` | Feature-specific components and API calls (dashboard, imports) |
@@ -72,3 +73,35 @@ Tokens are CSS variables in `frontend/app/globals.css` (surfaces, text, borders,
 chart colours). Chart colours were checked with a colour-vision-deficiency validator;
 status colours (good/warning/critical) are reserved for status and always paired with an
 icon and label. Every chart has a "View data table" alternative.
+
+## Authentication and access control
+
+```
+Browser ──(httpOnly cookie ll_session)──► Next.js server ──(Authorization: Bearer)──► FastAPI
+Browser ──(cookie, same origin /api/backend/*)──────────────────────────────────────► FastAPI
+```
+
+- **Sign-in** (`POST /api/v1/auth/login`) is called by a Next.js *server action*; the returned
+  token is stored in an `httpOnly`, `SameSite=Lax` cookie. Browser JavaScript never sees it.
+- **Sessions are server-side** (`user_sessions`). Only the token's SHA-256 hash is stored, so
+  sign-out and password changes can revoke sessions immediately — unlike a self-contained JWT.
+- **Every request is resolved to a user** in `api/deps.py` (`get_auth`). Business-scoped routes
+  then require the URL's business to be the user's own; anything else is a 404.
+- **Roles**: owner (everything, incl. business settings) → manager / analyst (also import data)
+  → viewer (read-only). Enforced in the API (`Writer`, `Admin` dependencies); the UI only hides
+  what the API would refuse anyway.
+- **Frontend gate**: `proxy.ts` redirects requests without a session cookie to `/login`. Real
+  validation is the API's job: an expired or revoked session gets a 401, and the app layout
+  redirects to `/login?expired=1`.
+- **Hardening**: scrypt password hashes; per-email login throttling (in memory — use Redis with
+  several API processes); one error message for every sign-in failure; timing-equalised checks
+  for unknown emails; open-redirect protection on `?next=`; CSV-injection protection in reports.
+
+## Testing and CI
+
+| Suite | What it covers |
+|---|---|
+| `backend/tests/unit` | Pure calculations, parsing, validation, simulation invariants, password hashing |
+| `backend/tests/integration` | Every endpoint against PostgreSQL, using small hand-computed datasets; auth, roles and tenant isolation |
+| `frontend/tests` | Formatting, URL parsing, safe redirects, upload pre-checks (Vitest) |
+| `.github/workflows/ci.yml` | Runs all of the above, plus lint, `alembic check`, typecheck and a production build, on every push |

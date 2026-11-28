@@ -42,7 +42,7 @@ erDiagram
 | Table | Purpose | Notable constraints |
 |---|---|---|
 | `businesses` | Tenant; currency, time zone, date format | `slug` unique |
-| `users` | People using the app (auth not yet implemented) | `email` unique |
+| `users` | People who sign in; scrypt password hash; role (owner, manager, analyst, viewer) | `email` unique |
 | `customers` | Trading accounts, credit limit and terms; `data_import_id` if created by an import | unique (`business_id`, `code`); non-negative limit/terms |
 | `suppliers` | Stock and service suppliers, lead time | unique (`business_id`, `code`) |
 | `products` | Catalogue: current unit cost & price; `data_import_id` if created by an import | unique (`business_id`, `sku`) |
@@ -52,9 +52,10 @@ erDiagram
 | `invoices` | One per completed sale; issue & due dates | unique `sale_id`; `due_date ≥ issue_date` |
 | `payments` | Money received against an invoice | amount > 0; index (`business_id`, `payment_date`) |
 | `deliveries` | Fulfilment, scheduled vs delivered | index (`business_id`, `scheduled_date`) |
-| `purchase_orders` / `purchase_order_items` | Stock bought; receiving increases inventory | index (`business_id`, `received_date`) |
+| `purchase_orders` / `purchase_order_items` | Stock bought; receiving increases inventory; `paid_date` = supplier paid (unpaid received orders are payables) | index (`business_id`, `received_date`) |
 | `expenses` | Operating expenses by category; `payment_method` may be unknown (imported data); `data_import_id` links to the import that created it | amount > 0; indexes by date and category |
 | `data_imports` | Uploaded files: status, profile, preview, mapping, SHA-256 fingerprint, processing summary (JSONB) | status/target CHECKs; index on `file_sha256` |
+| `user_sessions` | Signed-in sessions: only a SHA-256 hash of the token, expiry, revocation time | unique `token_hash`; cascade with the user |
 | `import_errors` | Row-level validation problems (model `ImportRowError` — `ImportError` is a Python built-in) | cascade-deleted with the import |
 
 ## Deletion policies
@@ -80,6 +81,8 @@ sales keeps it equal to the sum of its lines (verified by `tests/unit/test_simul
 |---|---|
 | `0001` | Initial schema (16 tables) |
 | `0002` | Import processing: `data_imports.file_sha256`, `sheet_name`, `duplicate_policy`, `processing_summary`; `data_import_id` on customers and products; `expenses.payment_method` nullable. Its downgrade refuses to run while expenses without a payment method exist, rather than inventing values. |
+| `0003` | Authentication: `users.password_hash`, `users.last_login_at`, `user_sessions` table |
+| `0004` | Supplier payments: `purchase_orders.paid_date` |
 
 ```bash
 cd backend

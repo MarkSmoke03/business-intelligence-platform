@@ -1,0 +1,439 @@
+================================================================================
+  LEDGERLENS - START HERE
+  Business Operations Intelligence Platform
+================================================================================
+
+This guide has two halves:
+
+  PART A - HOW TO RUN IT        install, start, sign in, take a tour, fix problems
+  PART B - THE BRAIN            how the whole system works, end to end
+
+LedgerLens is an independent portfolio project. The demo company,
+"Kafue Valley Distributors Ltd", and all of its customers, suppliers and
+people are fictional.
+
+
+################################################################################
+  PART A - HOW TO RUN IT
+################################################################################
+
+--------------------------------------------------------------------------------
+A1. WHAT YOU NEED TO INSTALL (once)
+--------------------------------------------------------------------------------
+
+  Tool              Version         Why it is needed
+  ----------------  --------------  ------------------------------------------
+  Git               any recent      download the code
+  Docker Desktop    latest          runs the PostgreSQL database
+  Python            3.12 or 3.13    runs the backend (the "brain")
+  Node.js           22 LTS          runs the website (the "face")
+
+  Download links:
+    Git             https://git-scm.com/downloads
+    Docker Desktop  https://www.docker.com/products/docker-desktop/
+    Python          https://www.python.org/downloads/
+                    (Windows: tick "Add python.exe to PATH" in the installer)
+    Node.js         https://nodejs.org/  (choose the LTS version)
+
+  Mac and Linux already include "make", which gives you short commands.
+  Windows does not, so section A4 gives Windows the full commands instead.
+
+  Check everything is installed (each should print a version number):
+
+    git --version
+    docker --version
+    python --version        (Mac/Linux may need: python3 --version)
+    node --version
+
+--------------------------------------------------------------------------------
+A2. GET THE CODE (once)
+--------------------------------------------------------------------------------
+
+    git clone https://github.com/MarkSmoke03/business-intelligence-platform.git ledgerlens
+    cd ledgerlens
+
+--------------------------------------------------------------------------------
+A3. FIRST-TIME SETUP - MAC / LINUX
+--------------------------------------------------------------------------------
+
+  Make sure Docker Desktop is open and running, then, from the ledgerlens
+  folder:
+
+    make setup      installs Python + Node packages, creates settings files
+    make db-up      starts PostgreSQL in Docker (and waits until it is ready)
+    make migrate    creates all the database tables
+    make seed       loads two years of demo data (takes a few seconds)
+
+  Then go to A5 to start the app.
+
+--------------------------------------------------------------------------------
+A4. FIRST-TIME SETUP - WINDOWS (PowerShell)
+--------------------------------------------------------------------------------
+
+  Make sure Docker Desktop is open and running. In PowerShell, from the
+  ledgerlens folder:
+
+    docker compose up -d --wait db
+
+    cd backend
+    python -m venv .venv
+    .venv\Scripts\pip install -r requirements-dev.txt
+    copy .env.example .env
+    .venv\Scripts\alembic upgrade head
+    .venv\Scripts\python -m app.seed
+    cd ..
+
+    cd frontend
+    npm install
+    copy .env.example .env.local
+    cd ..
+
+  If PowerShell refuses to run scripts, you only use the .venv\Scripts\... exe
+  files above, so no activation script is needed.
+
+--------------------------------------------------------------------------------
+A5. START THE APP (every time)
+--------------------------------------------------------------------------------
+
+  You need TWO terminal windows (plus Docker Desktop running).
+
+  Mac / Linux                          Windows (PowerShell)
+  -----------------------------------  --------------------------------------
+  make db-up          (if not running) docker compose up -d --wait db
+
+  Terminal 1:  make api                cd backend
+                                       .venv\Scripts\uvicorn app.main:app --reload --port 8000
+
+  Terminal 2:  make web                cd frontend
+                                       npm run dev
+
+  Then open in your browser:
+
+    http://localhost:3000          the LedgerLens app
+    http://localhost:8000/docs     interactive API documentation (Swagger)
+
+  Leave both terminals open while you use the app. Press Ctrl+C in each to stop.
+
+--------------------------------------------------------------------------------
+A6. SIGN IN
+--------------------------------------------------------------------------------
+
+  Every demo account uses the same password:   ledgerlens-demo
+
+  Email                                   Role      What they can do
+  --------------------------------------  --------  ----------------------------
+  natasha.banda@kafuevalley.example       Owner     everything, incl. settings
+  joseph.mwale@kafuevalley.example        Manager   view everything, import data
+  chipo.phiri@kafuevalley.example         Manager   view everything, import data
+  daniel.zulu@kafuevalley.example         Analyst   view everything, import data
+  mwila.tembo@kafuevalley.example         Viewer    read-only
+
+  The sign-in page lists these accounts because frontend/.env.local contains
+  SHOW_DEMO_CREDENTIALS=true. Never turn that on for a real deployment.
+
+  Five wrong passwords for one email locks it for 15 minutes (restart the API
+  to clear the lock while testing).
+
+--------------------------------------------------------------------------------
+A7. A 10-MINUTE TOUR
+--------------------------------------------------------------------------------
+
+  1. OVERVIEW. Six KPI cards against the previous period. Hover any (i) icon to
+     see exactly how the number is calculated. Change "Last 30 days" to
+     "Last 12 months" at the top right and watch every panel recalculate.
+  2. The BELL icon: alerts generated from the data (out-of-stock products, late
+     supplier orders, invoices older than 90 days, delayed deliveries).
+  3. SALES. Revenue by category, customer type and province; top customers;
+     delivery performance by route. Search the transactions table.
+  4. FINANCE. Monthly profit & loss and cash flow. Notice the business is
+     profitable yet cash went negative in Oct/Nov: stock for the planting
+     season was paid for before customers paid. That is a real insight.
+  5. INVENTORY. Every product's stock, days of cover and status; late supplier
+     orders; supplier reliability.
+  6. CUSTOMERS. Sort by "Slowest payers". Open "Katete Farmers Co-operative":
+     293% of its credit limit used, 102 days to pay against 30-day terms.
+  7. DATA IMPORTS. Upload backend/tests/fixtures/expenses_invalid.csv: every
+     problem is reported on its exact spreadsheet row. Then upload
+     backend/tests/fixtures/expenses_valid.csv, confirm, and import it.
+     Upload it again: every row is recognised as a duplicate.
+  8. REPORTS. Download any report as a CSV and open it in Excel.
+  9. Sign out (top-right menu), sign in as the Viewer and try Data Imports:
+     it is read-only.
+
+--------------------------------------------------------------------------------
+A8. RESET OR REFRESH THE DEMO DATA
+--------------------------------------------------------------------------------
+
+  The demo history ends on the day you run the seed. If you come back days
+  later, the most recent days will be empty, so simply re-seed:
+
+    make seed                                   (Mac/Linux)
+
+    cd backend                                  (Windows)
+    .venv\Scripts\python -m app.seed
+
+  This DELETES all data (including your imports and password changes) and
+  recreates the demo business. To reproduce an exact dataset:
+
+    python -m app.seed --anchor-date 2026-11-28 --random-seed 42
+
+--------------------------------------------------------------------------------
+A9. RUN THE CHECKS
+--------------------------------------------------------------------------------
+
+    make test        backend tests (183) + frontend tests (15)
+    make lint        code style checks (Python + TypeScript)
+    make typecheck   TypeScript type check
+
+  Windows:   cd backend  then  .venv\Scripts\pytest
+             cd frontend then  npm test
+
+  GitHub runs all of these automatically on every push
+  (.github/workflows/ci.yml); see the "Actions" tab of the repository.
+
+--------------------------------------------------------------------------------
+A10. TROUBLESHOOTING
+--------------------------------------------------------------------------------
+
+  "LedgerLens can't load your workspace / Could not reach the LedgerLens API"
+      The backend is not running. Start it (A5, terminal 1).
+
+  "connection refused ... port 5432" when running the API, migrate or seed
+      The database is not running. Open Docker Desktop, then: make db-up
+
+  "port is already allocated" / "address already in use" for 5432
+      Another PostgreSQL is installed on your computer. Create a file named
+      .env in the ledgerlens folder containing:  POSTGRES_PORT=5433
+      and change 5432 to 5433 in both URLs inside backend/.env. Then make db-up.
+
+  Port 3000 or 8000 already in use
+      Another program uses it. Close it, or stop an older LedgerLens terminal.
+
+  "Incorrect email or password" with the right password
+      Check for spaces. If you changed the password in Settings, re-seeding
+      resets it to ledgerlens-demo.
+
+  "Too many failed sign-in attempts"
+      Wait 15 minutes or restart the API (Ctrl+C, then start it again).
+
+  The dashboard shows almost no recent sales
+      The demo data is old. Re-seed (A8).
+
+  Tests are "skipped"
+      The test database is not reachable. Make sure the database is running.
+      (The Docker setup creates "ledgerlens_test" automatically the first time.)
+
+
+################################################################################
+  PART B - THE BRAIN: HOW LEDGERLENS WORKS
+################################################################################
+
+--------------------------------------------------------------------------------
+B1. THE BIG PICTURE
+--------------------------------------------------------------------------------
+
+      YOU (browser)
+          |
+          |  pages, clicks, file uploads
+          v
+  +------------------+   asks for numbers   +--------------------+   SQL   +------------+
+  |  FRONTEND        | -------------------> |  BACKEND (API)     | ------> | DATABASE   |
+  |  Next.js / React |   with your session  |  Python / FastAPI  |         | PostgreSQL |
+  |  localhost:3000  | <------------------- |  localhost:8000    | <------ |  (Docker)  |
+  |  "the face"      |   JSON results       |  "the brain"       |         | "memory"   |
+  +------------------+                      +--------------------+         +------------+
+
+  The rule that holds everything together:
+
+      ALL NUMBERS ARE CALCULATED BY THE BACKEND FROM DATABASE RECORDS.
+      The frontend only displays them. Nothing on screen is typed in by hand.
+
+--------------------------------------------------------------------------------
+B2. THE DATA JOURNEY
+--------------------------------------------------------------------------------
+
+  raw data --> ingestion --> validation --> transformation --> storage
+           --> analysis --> visualisation --> insights
+
+  Where each step lives:
+
+  Raw data        Two sources:
+                  (a) the demo SIMULATION (backend/app/seed/) - two years of a
+                      distributor's operations: orders use real stock, low stock
+                      triggers purchase orders, suppliers deliver late, customers
+                      pay on time or late, deliveries get delayed by rain.
+                  (b) YOUR FILES uploaded on the Data Imports page (CSV/Excel).
+  Ingestion       backend/app/data_processing/readers.py  - reads CSV and Excel,
+                  detects encoding/separators, refuses broken files clearly.
+  Validation      backend/app/data_processing/validation.py - checks every cell
+                  against the rules in targets.py (dates, amounts, choices...).
+  Transformation  The same function that validates a cell converts it to the
+                  exact value stored (so "K 1,234.50" becomes 1234.50).
+  Storage         backend/app/services/import_processing.py - a dry run first,
+                  then one all-or-nothing database transaction.
+  Analysis        backend/app/services/analytics/ - SQL queries that answer
+                  business questions ("revenue between these dates?").
+  Visualisation   frontend/features/... - cards, charts and tables.
+  Insights        Plain-language notes and alerts the backend writes from the
+                  numbers ("Transport +74% - largest increase").
+
+--------------------------------------------------------------------------------
+B3. HOW ONE NUMBER GETS ONTO THE SCREEN (example: Total Revenue)
+--------------------------------------------------------------------------------
+
+  1. You open the Overview. The frontend server reads your session cookie.
+  2. It calls the API:  GET /api/v1/businesses/<id>/dashboard/kpis?period=30d
+  3. The API checks your session and that the business is yours (else 401/404).
+  4. It turns "30d" into dates (e.g. 29 Oct - 27 Nov) and the comparison period
+     of equal length just before it (29 Sep - 28 Oct), in Lusaka time.
+  5. services/analytics/queries.py runs SQL: the sum of completed (not
+     cancelled) sales in each period.
+  6. domain/metrics.py works out % change, whether the change is good or bad,
+     and the note ("Farm Inputs drove the largest change").
+  7. The API returns JSON with money as exact text, e.g. "5250059.16".
+  8. The frontend formats it as "K 5,250,059" and draws the card.
+
+  Every metric's exact definition is written down in docs/metrics.md.
+
+--------------------------------------------------------------------------------
+B4. WHERE THINGS LIVE (folder map)
+--------------------------------------------------------------------------------
+
+  ledgerlens/
+    START_HERE.txt          this guide
+    README.md               project overview
+    PROJECT_STATUS.md       done / next / decisions / known issues
+    docker-compose.yml      the PostgreSQL database
+    Makefile                short commands (make api, make seed, ...)
+    .github/workflows/      automatic checks on GitHub (CI)
+    docs/                   architecture, database, metrics, imports
+
+    backend/                THE BRAIN (Python)
+      app/main.py             starts the API, logging, error handling
+      app/api/v1/             the URLs (endpoints) - thin, no business logic
+      app/api/deps.py         "who is asking?" - sessions, roles, business scope
+      app/core/               settings, security (passwords), errors, logging
+      app/models/             database tables (16 business tables + sessions)
+      app/schemas/            the exact shape of every API response
+      app/domain/             pure maths: periods, % change, ageing, stock status
+      app/services/analytics/ the business questions, one file per page
+      app/services/           imports, import processing, reports, sign-in
+      app/data_processing/    reading + validating uploaded files
+      app/seed/               the demo-data simulation
+      migrations/             database changes over time (Alembic, 0001-0004)
+      tests/                  183 automated tests (unit + real database)
+
+    frontend/               THE FACE (TypeScript / React / Next.js)
+      app/                    the pages (/, /sales, /finance, /login, ...)
+      proxy.ts                sends signed-out visitors to /login
+      components/ui/          buttons, cards, menus, tables (shadcn-style)
+      components/layout/      sidebar, header, user menu
+      components/charts/      shared chart pieces
+      features/               page-specific pieces (dashboard, imports, ...)
+      lib/                    API calls, formatting (K 1,234), sessions
+      types/api.ts            TypeScript copy of the API response shapes
+      tests/                  15 frontend tests
+
+--------------------------------------------------------------------------------
+B5. THE RULES THE BRAIN FOLLOWS (key design decisions)
+--------------------------------------------------------------------------------
+
+  Money is exact.
+      Stored as NUMERIC(14,2), handled as Python Decimal, sent as text.
+      Ordinary computer "floats" cannot store 0.10 exactly; money must not drift.
+
+  Net profit = revenue - cost of goods sold - operating expenses.
+      Buying stock is NOT an expense; it becomes a cost when the stock is sold.
+      Counting both would count the same money twice.
+
+  Derived, not stored.
+      "Paid / overdue", stock movement, past stock levels, payables, days-to-pay
+      are calculated from the underlying records every time. Stored copies of
+      such facts go out of date; calculations cannot.
+
+  Compare like with like.
+      Every period is compared with the equally long period just before it.
+
+  One job per layer.
+      URLs (api/) -> business questions (services/) -> pure maths (domain/).
+      Pure maths has no database, so it is easy to test exhaustively.
+
+  Each business only sees its own data.
+      Every request is tied to the signed-in user's business. Asking for another
+      business returns "not found", exactly like a business that doesn't exist.
+
+  Imports are safe by default.
+      Dry run before writing; one transaction (all or nothing); duplicates
+      skipped unless you choose otherwise; empty cells never erase data; partial
+      imports need explicit consent; each import is kept as an audit trail.
+
+--------------------------------------------------------------------------------
+B6. SECURITY IN PLAIN WORDS
+--------------------------------------------------------------------------------
+
+  Passwords     Stored only as scrypt "hashes" - a slow, one-way scramble.
+                The real password cannot be recovered from the database.
+  Sessions      Signing in creates a random token. The database keeps only a
+                hash of it, so a stolen database copy cannot be used to log in.
+                Signing out really cancels it. Sessions last 7 days.
+  The cookie    httpOnly (JavaScript can't read it) and SameSite=Lax (other
+                websites can't submit forms as you).
+  Roles         Owner > Manager/Analyst (can import) > Viewer (read-only).
+  Brute force   5 wrong passwords per email -> 15-minute lock. The error never
+                reveals whether an email exists.
+  Exports       Spreadsheet formulas hidden in imported text are neutralised
+                in CSV reports ("CSV injection").
+  Uploads       Size/row limits; Excel files parsed with protection against
+                malicious XML.
+
+--------------------------------------------------------------------------------
+B7. HOW WE KNOW IT WORKS
+--------------------------------------------------------------------------------
+
+  - 183 backend tests. Many load a tiny business whose answers were worked out
+    by hand (revenue 470, net profit 50, receivables 810...) and check the API
+    returns exactly those numbers.
+  - Safety-critical tests were "mutation checked": the protection was removed
+    on purpose and the test was confirmed to fail.
+  - 15 frontend tests (money/date formatting, URL handling, safe redirects,
+    upload checks).
+  - Every page was opened in a real browser (Playwright) at desktop and phone
+    sizes and checked for errors and layout overflow.
+  - GitHub CI repeats the checks on every push.
+
+
+################################################################################
+  PART C - PROJECT HISTORY AND WHAT'S NEXT
+################################################################################
+
+  Phase 1  Foundation      project structure, Docker database, FastAPI with
+                           health check and API docs, Next.js, logging, errors
+  Phase 2  Dashboard UI    sidebar/header, 6 KPI cards, charts, tables, loading
+                           and error states
+  Phase 3  Data layer      16-table schema + migrations, demo simulation,
+                           analytics calculations and API endpoints
+  Phase 4  Data imports    CSV + Excel, preview, validation, column mapping,
+                           dry run, duplicate handling, processing, review
+  Auth     Sign-in         passwords, sessions, roles, per-business isolation,
+                           settings, change password
+  Phase 5  Analytics       Sales, Finance, Inventory, Customers (+ profiles)
+  Phase 6  Quality         Reports (CSV), frontend tests, CI, documentation
+
+  Possible next steps (see PROJECT_STATUS.md for the full list):
+  - AI insights: plain-language summaries of the month written by an AI model
+    from the computed numbers (needs an API key, so it costs money per use).
+  - Invite users / manage the team from Settings; password reset by email.
+  - Undo ("revert") a completed import; import sales, invoices and payments.
+  - Dark mode; PDF reports; deploying online (HTTPS, managed database).
+
+================================================================================
+  Quick command card
+================================================================================
+
+  make db-up      start database          make api      start backend  (:8000)
+  make migrate    create/update tables    make web      start frontend (:3000)
+  make seed       reset demo data         make test     run all tests
+  make db-down    stop database           make lint     style checks
+
+  Sign in:  natasha.banda@kafuevalley.example  /  ledgerlens-demo
+================================================================================

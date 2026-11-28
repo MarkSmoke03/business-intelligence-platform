@@ -28,8 +28,9 @@ api:              ## Run the FastAPI server on :8000
 web:              ## Run the Next.js dev server on :3000
 	cd frontend && npm run dev
 
-test:             ## Backend tests (unit + integration against ledgerlens_test)
+test:             ## Backend tests (unit + integration against ledgerlens_test) and frontend tests
 	cd backend && .venv/bin/pytest
+	cd frontend && npm test
 
 lint:
 	cd backend && .venv/bin/ruff check . && .venv/bin/ruff format --check .

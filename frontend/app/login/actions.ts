@@ -4,15 +4,10 @@ import { redirect } from "next/navigation";
 
 import { isApiErrorBody } from "@/lib/api/errors";
 import { API_URL } from "@/lib/api/server";
+import { safeNextPath } from "@/lib/redirects";
 import { clearSessionCookie, getSessionToken, setSessionCookie } from "@/lib/session";
 
 export type LoginState = { error: string | null; email: string };
-
-/** Only allow redirects to paths on this site (prevents open-redirect abuse of ?next=). */
-function safeNext(value: FormDataEntryValue | null): string {
-  const next = typeof value === "string" ? value : "/";
-  return next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/login") ? next : "/";
-}
 
 export async function login(_: LoginState, form: FormData): Promise<LoginState> {
   const email = String(form.get("email") ?? "").trim();
@@ -36,7 +31,7 @@ export async function login(_: LoginState, form: FormData): Promise<LoginState> 
   }
   const { token, expires_at } = body as { token: string; expires_at: string };
   await setSessionCookie(token, expires_at);
-  redirect(safeNext(form.get("next")));
+  redirect(safeNextPath(form.get("next")));
 }
 
 export async function logout(): Promise<void> {

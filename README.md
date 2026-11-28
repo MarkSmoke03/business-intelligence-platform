@@ -5,18 +5,21 @@
 small and medium-sized businesses.
 
 > Independent portfolio project. Not affiliated with any company. The demo business,
-> *Kafue Valley Distributors Ltd*, and all of its customers and suppliers are fictional.
+> *Kafue Valley Distributors Ltd*, and all of its customers, suppliers and people are fictional.
 
-Every figure on the dashboard is **calculated by the API from database records** — nothing
-is hard-coded. The demo data itself is produced by a deterministic *simulation* of two years
-of trading (orders consuming stock, purchase orders with supplier lead times, customers
-paying according to their payment habits), so the business situations on screen are
-consequences of that simulation, not typed-in numbers.
+**New here? Read [`START_HERE.txt`](START_HERE.txt)** — installation, start-up, a guided tour,
+troubleshooting, and how the whole system works.
+
+Every figure on screen is **calculated by the API from database records** — nothing is
+hard-coded. The demo data is produced by a deterministic *simulation* of two years of trading
+(orders consuming stock, purchase orders with supplier lead times, customers paying according
+to their habits, rainy-season delivery delays), so the situations on screen are consequences
+of that simulation, not typed-in numbers.
 
 | | |
 |---|---|
-| Frontend | Next.js 16 (App Router) · React 19 · TypeScript (strict) · Tailwind CSS 4 · shadcn-style components on Radix · Recharts · Lucide |
-| Backend | Python 3.12+ · FastAPI · Pydantic 2 · SQLAlchemy 2 · Alembic · pandas |
+| Frontend | Next.js 16 (App Router) · React 19 · TypeScript (strict) · Tailwind CSS 4 · shadcn-style components on Radix · Recharts · Lucide · Vitest |
+| Backend | Python 3.12+ · FastAPI · Pydantic 2 · SQLAlchemy 2 · Alembic · pandas · openpyxl |
 | Database | PostgreSQL 16 (Docker Compose) |
 
 ## Run locally
@@ -24,92 +27,66 @@ consequences of that simulation, not typed-in numbers.
 Prerequisites: **Docker**, **Python 3.12+**, **Node.js 20.9+** (22 recommended).
 
 ```bash
-# 1. Install dependencies and create env files (backend/.env, frontend/.env.local)
-make setup
-
-# 2. Start PostgreSQL (creates databases `ledgerlens` and `ledgerlens_test`)
-make db-up
-
-# 3. Create the schema and load the demo business (~2 years of history ending today)
-make migrate
-make seed
-
-# 4. Run the API and the web app (two terminals)
-make api     # http://localhost:8000  — API docs at http://localhost:8000/docs
-make web     # http://localhost:3000
+make setup      # install dependencies, create backend/.env and frontend/.env.local
+make db-up      # start PostgreSQL (creates `ledgerlens` and `ledgerlens_test`)
+make migrate    # create the schema
+make seed       # load the demo business (history ending today)
+make api        # terminal 1 → http://localhost:8000  (API docs: /docs)
+make web        # terminal 2 → http://localhost:3000
 ```
 
-<details>
-<summary>Without <code>make</code> (e.g. Windows)</summary>
+Sign in as **natasha.banda@kafuevalley.example** with password **ledgerlens-demo**
+(other demo roles are listed on the sign-in page and in `START_HERE.txt`).
+Windows commands without `make` are in `START_HERE.txt` § A4.
 
-```bash
-docker compose up -d --wait db
+## What's in the box
 
-cd backend
-python -m venv .venv
-.venv/bin/pip install -r requirements-dev.txt        # Windows: .venv\Scripts\pip
-cp .env.example .env
-.venv/bin/alembic upgrade head
-.venv/bin/python -m app.seed
-.venv/bin/uvicorn app.main:app --reload --port 8000
-
-# in another terminal
-cd frontend
-npm install
-cp .env.example .env.local
-npm run dev
-```
-</details>
-
-**Port 5432 already in use?** Set `POSTGRES_PORT=5433` in a root `.env` file (see
-`.env.example`) and change the port in `DATABASE_URL` / `TEST_DATABASE_URL` in `backend/.env`.
-
-**Resetting the demo data.** `make seed` truncates every table and regenerates the demo
-business with history ending *today*. Re-run it if you come back after a few days (otherwise
-the most recent days have no transactions). Reproduce an exact dataset with
-`python -m app.seed --anchor-date 2026-11-27 --random-seed 42`.
+- **Overview** — six KPIs vs the previous period with data-driven explanations; revenue trend
+  (daily/weekly/monthly) with previous-period overlay; expenses; top products; order volume;
+  receivables ageing; inventory health; transactions; computed alerts.
+- **Sales** — revenue by category, customer type and province; top customers; delivery
+  performance by route; product table; searchable, filterable transactions.
+- **Finance** — monthly P&L; cash flow from actual payments; DSO; payables (incl. overdue and
+  committed); expenses by month.
+- **Inventory** — stock, value and days of cover for every SKU; slow movers; open and late
+  purchase orders; supplier on-time performance.
+- **Customers** — balances, credit use and payment speed for every account; customer profiles
+  with monthly revenue, open invoices, orders and top products.
+- **Data Imports** — CSV and Excel upload, structural checks, column profiling and preview,
+  suggested mapping, row-level validation, dry-run preview with duplicate handling, all-or-nothing
+  processing, per-row results and import history.
+- **Reports** — seven CSV exports (management summary, P&L, aged receivables, customer balances,
+  stock valuation, sales by product, expense register).
+- **Accounts** — sign-in with server-side sessions, roles (owner, manager, analyst, viewer),
+  per-business data isolation, owner-editable settings, password change.
 
 ## Quality checks
 
 ```bash
-make test        # backend: unit + integration tests (needs the database running)
+make test        # 183 backend tests (unit + integration on PostgreSQL) + 15 frontend tests
 make lint        # ruff (Python) + ESLint (TypeScript)
 make typecheck   # tsc --noEmit
-cd frontend && npm run build   # production build
 ```
 
-The integration tests rebuild `ledgerlens_test` from the migrations, load a small dataset
-whose answers were worked out by hand, and assert the API returns exactly those figures.
-
-## What's in the box
-
-- **Overview dashboard** — six KPIs vs the previous period with data-driven explanations,
-  revenue trend (daily/weekly/monthly, with previous-period overlay), expense breakdown,
-  top products with stock status, order volume, receivables ageing, inventory health with
-  stock movement, paginated recent transactions, and computed alerts.
-- **Data Imports** — CSV and Excel (.xlsx) upload, structural checks, column profiling and
-  preview, suggested column mapping, row-level validation with spreadsheet row numbers, a
-  dry-run preview with duplicate handling (skip / update / import anyway), all-or-nothing
-  processing into expenses, customers or products, and a per-row results review.
-  See [`docs/imports.md`](docs/imports.md).
-- **API** — documented OpenAPI at `/docs`, consistent error envelope, health check with DB
-  and migration status, request logging with request IDs.
+GitHub Actions runs the same checks — plus `alembic check` and a production build — on every
+push (`.github/workflows/ci.yml`).
 
 ## Documentation
 
-- [`docs/architecture.md`](docs/architecture.md) — layers, data flow, key decisions
-- [`docs/database.md`](docs/database.md) — entities, constraints, deletion policies
+- [`START_HERE.txt`](START_HERE.txt) — how to run it, and how it works ("the brain")
+- [`docs/architecture.md`](docs/architecture.md) — layers, data flow, authentication, testing
+- [`docs/database.md`](docs/database.md) — entities, constraints, deletion policies, migrations
 - [`docs/metrics.md`](docs/metrics.md) — exact definition of every metric
-- [`docs/imports.md`](docs/imports.md) — import workflow, duplicate rules and safety guarantees
-- [`PROJECT_STATUS.md`](PROJECT_STATUS.md) — what is done, what is next, known issues
+- [`docs/imports.md`](docs/imports.md) — import workflow, duplicate rules, safety guarantees
+- [`PROJECT_STATUS.md`](PROJECT_STATUS.md) — completed work, decisions, known issues, next steps
 
 ## Repository layout
 
 ```
 backend/          FastAPI service (app/, migrations/, tests/)
-frontend/         Next.js application
-docs/             Architecture, database and metric documentation
+frontend/         Next.js application (app/, components/, features/, lib/, tests/)
+docs/             Architecture, database, metric and import documentation
 infrastructure/   Docker support files (database init script)
-docker-compose.yml
-Makefile
+.github/          CI workflow
+docker-compose.yml · Makefile · START_HERE.txt
 ```
