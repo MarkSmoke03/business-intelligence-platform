@@ -1,0 +1,27 @@
+# Local development infrastructure: PostgreSQL only.
+# The API (FastAPI) and web app (Next.js) run natively for fast reload; see README.md.
+name: ledgerlens
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: ledgerlens-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ledgerlens}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ledgerlens}
+      POSTGRES_DB: ${POSTGRES_DB:-ledgerlens}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - ledgerlens-pgdata:/var/lib/postgresql/data
+      # Runs once, on first start with an empty volume: creates the test database.
+      - ./infrastructure/docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  ledgerlens-pgdata:

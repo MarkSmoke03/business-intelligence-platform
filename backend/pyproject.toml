@@ -1,0 +1,24 @@
+[project]
+name = "ledgerlens-backend"
+version = "0.1.0"
+description = "LedgerLens — Business Operations Intelligence Platform (API)"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "integration: tests that require a PostgreSQL database",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+ignore = ["B008"]  # FastAPI's Depends()/Query() in defaults is idiomatic
+
+[tool.ruff.lint.per-file-ignores]
+# Tabular reference data reads better one record per line.
+"app/seed/reference_data.py" = ["E501"]

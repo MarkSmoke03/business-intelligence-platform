@@ -1,0 +1,11 @@
+# Runtime dependencies (pinned for reproducible installs)
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+SQLAlchemy==2.1.9
+psycopg[binary]==3.3.9
+alembic==1.20.1
+pydantic==2.14.4
+pydantic-settings==2.16.3
+pandas==3.1.1
+python-multipart==0.0.34
+tzdata==2026.6

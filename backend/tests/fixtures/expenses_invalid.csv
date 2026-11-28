@@ -1,0 +1,10 @@
+Date,Category,Description,Amount (ZMW),Payment Method,Reference
+31/11/2026,Transport,Diesel — invalid calendar date,4850.00,Cash,RCPT-1
+05/11/2026,Fuel,Category not in the allowed list,1200,Cash,RCPT-2
+10/11/2026,Marketing,,950.50,Bank Transfer,RCPT-3
+15/11/2026,Other,Negative amount,-320.00,Cash,RCPT-4
+20/11/2026,Rent,Amount is text,twelve thousand,Bank Transfer,RCPT-5
+21/11/2026,Utilities,Too many decimal places,100.505,Bank Transfer,RCPT-6
+22/11/2026,Utilities,Unknown payment method,100,Crypto,RCPT-7
+01/01/2099,Salaries,Date in the future,5000,Bank Transfer,RCPT-8
+23/11/2026,Rent,This row is valid,9500,Bank Transfer,RCPT-9

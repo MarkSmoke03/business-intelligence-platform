@@ -1,0 +1,127 @@
+@import "tailwindcss";
+
+/*
+ * LedgerLens design tokens.
+ * Components reference roles (bg-surface, text-muted-foreground, border-border ...),
+ * never raw hex, so the palette can change in one place. Light theme only for now;
+ * dark values will be added as a separately validated set (see PROJECT_STATUS.md).
+ */
+:root {
+  color-scheme: light;
+
+  --background: #f6f6f7;
+  --surface: #ffffff;
+  --surface-muted: #f9f9fa;
+  --foreground: #17171c;
+  --muted-foreground: #64646f;
+  --subtle-foreground: #8b8b96;
+  --border: #e6e6ea;
+  --border-strong: #d4d4da;
+  --muted: #f1f1f3;
+
+  --primary: #17171c;
+  --primary-foreground: #ffffff;
+  --accent: #1b64be;
+  --ring: #257de0;
+
+  /* Text colours for change indicators (meet 4.5:1 on white). */
+  --positive: #0b6e1d;
+  --negative: #b42318;
+
+  /* Status (reserved: never used as a series colour). Always paired with icon + label. */
+  --status-good: #0aac23;
+  --status-warning: #fbb315;
+  --status-serious: #f18a59;
+  --status-critical: #dc3c3d;
+  --status-warning-text: #8a5300;
+
+  /* Charts — palette validated with the dataviz validator (light mode). */
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-comparison: #b9b9c2;
+  --chart-grid: #ececef;
+  --chart-axis: #8b8b96;
+  --chart-track: #f0f0f2;
+  --ordinal-1: #84b9f3;
+  --ordinal-2: #338ced;
+  --ordinal-3: #1b64be;
+  --ordinal-4: #0e3d7e;
+
+  --radius: 8px;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-ring: var(--ring);
+  --color-positive: var(--positive);
+  --color-negative: var(--negative);
+  --color-status-good: var(--status-good);
+  --color-status-warning: var(--status-warning);
+  --color-status-serious: var(--status-serious);
+  --color-status-critical: var(--status-critical);
+  --color-status-warning-text: var(--status-warning-text);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-comparison: var(--chart-comparison);
+  --color-chart-track: var(--chart-track);
+  --color-ordinal-1: var(--ordinal-1);
+  --color-ordinal-2: var(--ordinal-2);
+  --color-ordinal-3: var(--ordinal-3);
+  --color-ordinal-4: var(--ordinal-4);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+
+  --shadow-card: 0 1px 2px rgb(23 23 28 / 0.04);
+  --shadow-popover: 0 8px 24px rgb(23 23 28 / 0.1), 0 1px 3px rgb(23 23 28 / 0.08);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Aligned numeric columns (tables, axis ticks). Not for large standalone figures. */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Recharts: keep chart text in text tokens and remove the default focus box. */
+.recharts-wrapper .recharts-surface:focus,
+.recharts-wrapper:focus {
+  outline: none;
+}
+.recharts-cartesian-axis-tick-value {
+  fill: var(--chart-axis);
+  font-size: 12px;
+}

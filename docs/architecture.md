@@ -1,0 +1,74 @@
+# Architecture
+
+```
+Browser ──► Next.js (frontend, :3000) ──► FastAPI (backend, :8000) ──► PostgreSQL (:5432)
+             server components fetch        routers → services → SQL
+             /api/backend/* rewrite ──────►  (browser uploads go via the rewrite)
+```
+
+## Data pipeline
+
+The product promise is *raw data → ingestion → validation → transformation → storage →
+analysis → visualisation → insights*. Where each stage lives today:
+
+| Stage | Where | Status |
+|---|---|---|
+| Raw data | Demo simulation (`app/seed/simulation.py`) or uploaded CSV | ✅ |
+| Ingestion | `data_processing/readers.py` — encoding, delimiter, structural checks | ✅ CSV; Excel planned |
+| Validation | `data_processing/validation.py` driven by declarative `targets.py` | ✅ |
+| Transformation & storage | Writing validated rows into business tables | ⏳ Phase 4 |
+| Analysis | `services/analytics/queries.py` (SQL aggregates) + `domain/` (pure maths) | ✅ |
+| Visualisation | `frontend/features/dashboard` | ✅ Overview |
+| Insights | KPI context lines and alerts generated from data | ✅ rule-based; AI later |
+
+## Backend layers
+
+| Layer | Responsibility | Must not |
+|---|---|---|
+| `api/` | HTTP: parse & validate input, call a service, return a schema | contain business rules or SQL |
+| `services/` | Business use-cases; build responses from queries + domain functions | know about HTTP |
+| `services/analytics/queries.py` | One function per business question, executed in SQL | format output |
+| `domain/` | Pure calculations (periods, % change, ageing, stock status) | do I/O — so it is trivially unit-tested |
+| `data_processing/` | File parsing, profiling, validation | touch the database |
+| `models/`, `schemas/` | Database tables / API contracts | — |
+
+**Why no repository layer?** Analytics here are aggregate queries, not CRUD on single
+entities. A repository class per table would add indirection without adding testability
+(services are integration-tested against a real database; maths is unit-tested). This can
+be revisited when CRUD features arrive.
+
+**Sync SQLAlchemy.** FastAPI runs sync endpoints in a thread pool, so blocking DB calls do
+not block the event loop. Async SQLAlchemy would add complexity without a measurable gain
+at this scale.
+
+**Errors.** Every error response is `{"error": {"code", "message", "details?"}}`. Database
+outages map to `503 database_unavailable`; unexpected exceptions are logged with a stack
+trace and returned as a generic `500` (no internals leaked). Every response carries an
+`x-request-id` that also appears in the request log line.
+
+## Frontend structure
+
+| Folder | Contents |
+|---|---|
+| `app/` | Routes. `(app)/layout.tsx` is the shell (sidebar, header) and loads the workspace. |
+| `components/ui/` | shadcn-style primitives (Radix + Tailwind), owned source code |
+| `components/layout/`, `components/charts/` | Shell pieces; shared chart legend/tooltip/table view |
+| `features/<feature>/` | Feature-specific components and API calls (dashboard, imports) |
+| `lib/` | API clients, formatting, period parsing, utilities |
+| `types/api.ts` | TypeScript mirror of the API schemas |
+
+- **Server components fetch data** (`lib/api/server.ts`), so API calls and the API URL stay
+  on the server. Interactive pieces (charts, selectors, the import wizard) are client components.
+- **State lives in the URL** (`?period=90d&granularity=weekly&page=2`): views are shareable
+  and survive reloads; the server re-renders with the new parameters.
+- **Each dashboard panel loads independently** inside its own `<Suspense>` and catches its
+  own errors, so one failing endpoint shows an inline error instead of a blank page.
+- **The browser talks to one origin.** Client-side calls (uploads) go to `/api/backend/*`,
+  which Next.js rewrites to FastAPI — no CORS in the browser, API URL not in client bundles.
+
+## Design system
+
+Tokens are CSS variables in `frontend/app/globals.css` (surfaces, text, borders, status,
+chart colours). Chart colours were checked with a colour-vision-deficiency validator;
+status colours (good/warning/critical) are reserved for status and always paired with an
+icon and label. Every chart has a "View data table" alternative.

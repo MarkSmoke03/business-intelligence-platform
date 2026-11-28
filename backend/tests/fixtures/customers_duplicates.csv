@@ -1,0 +1,6 @@
+Customer Code;Customer Name;Type;Town;Email;Credit Limit;Payment Terms
+CUS-900;Lusaka Fresh Mart;retail;Lusaka;orders@freshmart.example;20000;14
+CUS-901;Kabwe Hardware & Grocery;wholesale;Kabwe;not-an-email;150000;30
+cus-900;Duplicate code (case-insensitive);retail;Lusaka;;5000;7
+CUS-902;Missing type;;Ndola;;;
+CUS-903;Bad terms;institutional;Kitwe;;10000;thirty
